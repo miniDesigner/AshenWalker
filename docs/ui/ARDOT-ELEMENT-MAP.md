@@ -43,6 +43,8 @@
 | D4 | 营地底部导航初版 y=2203 导致底部 177px 空带 | **改稿已闭环**：navBar 改为 y=2380、h=416 贴内容画布底 2796；logPanel 增高至 840 | AI | 2026-12-29 |
 | D5 | `screen:origin` 底部暂无确认按钮，且出身卡选中态视觉过弱 | **改稿 + 改代码已闭环**：Ardot 在 `4:74` 补 `6:1 bind:originConfirmBtn`（复用 `C_PrimaryButton` 4:54，x=265/y=2380/760×150，CENTER/MIN，标题 `6:1;4:55`「确认选择」）；代码强化选中态（金色粗描边 + 底色提亮 + 未选中压暗），未选时点确认给提示，选中后确认进入 `camp` | AI | 2026-12-29 |
 | D6 | `screen:start` 原 `4:58 img:cadpa8` 在 Ardot 侧已不存在 | **无需处理**：符合 B-1「适龄提示只在 Loading 页体现」，Loading 页 `4:24 img:cadpa8` 常驻；spec 节点数由 129 变为 130（+2 确认按钮子树，-1 start 8+） | AI | 2026-12-29 |
+| D7 | 出身卡被动/属性文案与 `src/game/engine.js` `ORIGINS` 存在个别措辞与「95 / 100」格式差异 | **改稿已闭环**：`4:84/4:85/4:86` 实例 `Passive#4:5` 与 `4:86` `Stats#4:4` 已改为引擎口径，重导 spec 130 节点同步 | AI | 2026-12-29 |
+| D8 | 完整玩法 Canvas 界面（HUD/舞台/地图/日志/帮助/结局）此前在 Ardot 无对应画板 | **改稿已闭环**：新增第 5 个 Page「完整玩法界面」（`7:1`），含 `screen:play` + 4 个平级 `overlay:*` + `group:safeArea`；代码侧 `PlayMode`/`GameCanvasUI` 保持动态渲染，Ardot 作为视觉与文案基准 | AI | 2026-12-29 |
 
 ## 3. 反代码执行结果
 
@@ -52,7 +54,8 @@
 |----------|----------|----------|----------|
 | `tools/ardot-sync/export-ui-spec.mjs` | 合并全画布几何快照与约束快照，过滤 `guide:*` / `group:safeArea` / `C_*` 子树，导出 130 节点 | 全文 | 156→130（过滤 26），`FLATTEN=1` 通过 |
 | `tools/ardot-sync/snapshot/full-canvas.jsonl` / `constraints-canvas.jsonl` | 唯一设计文件 `763212787921132` 全画布深读快照（13 根 / 156 节点） | — | 两份快照 id 集合一致 |
-| `src/ui/spec/ui-spec.json` / `ui-spec.js` | 同源 spec 数据，含 4 screens + 2 overlays + bindings + frames | — | 序列化深比较一致 |
+| `src/ui/spec/ui-spec.json` / `ui-spec.js` | 同源 spec 数据，含 4 screens + 2 overlays + bindings + frames；出身卡文案与 `engine.ORIGINS` 对齐 | — | 序列化深比较一致，130 节点 |
+| Ardot 第 5 页「完整玩法界面」`7:1` | 同步 `screen:play`（HUD / 阶段舞台 6 动作 / 快捷栏 6 入口）+ `overlay:map`（14 地点）/ `log` / `help` / `end` + `group:safeArea`；修正出身卡被动/属性文案 | — | 截图核查 3 张（主屏/地图/结局），修复舞台印章右溢出与标题重复；57/57 测试全绿 |
 | `src/ui/SpecRenderer.js` | `collect` / `hitTest` / `draw` 同源；满宽 STRETCH 贴物理屏宽覆盖组件子层；静态图 alpha=opacity×imageOpacity；`interactiveNames` 白名单 + overlay 分层不穿透 | 全文 | 非基准屏宽断言通过；10 个按钮中心命中即自身 |
 | `src/ui/RuntimeState.js` | 运行态注入优先级（运行时 > 静态占位）与命中转状态；导出 `INTERACTIVE_BINDINGS` | 全文 | 动态 AP / 资源 / 进度断言通过 |
 | `src/game/Gameplay.js` | 起始三界面（loading/start/origin）的轻量状态机，确认出身后移交完整玩法引擎 | 全文 | 起始链路测试通过 |

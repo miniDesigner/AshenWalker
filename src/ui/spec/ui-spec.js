@@ -1566,7 +1566,7 @@ export const UI_SPEC = {
           },
           "Passive#4:5": {
             "type": "TEXT",
-            "value": "被动 · 破烂行家：探索与就近搜寻中，正向废料额外 +1，正向瓶盖额外 +20%"
+            "value": "被动 · 破烂行家：搜刮结算时，废料额外 +1、瓶盖额外 +20%。"
           }
         },
         "mainComponentId": "4:78"
@@ -1719,7 +1719,7 @@ export const UI_SPEC = {
         "visible": true,
         "fillHex": "#d98a3c",
         "fillOpacity": 1,
-        "content": "被动 · 破烂行家：探索与就近搜寻中，正向废料额外 +1，正向瓶盖额外 +20%",
+        "content": "被动 · 破烂行家：搜刮结算时，废料额外 +1、瓶盖额外 +20%。",
         "fontSize": 27,
         "fontName": {
           "family": "Noto Sans SC",
@@ -1774,7 +1774,7 @@ export const UI_SPEC = {
           },
           "Passive#4:5": {
             "type": "TEXT",
-            "value": "被动 · 旧军装：营地防御 +4；持枪迎击时有效战力额外 +2"
+            "value": "被动 · 旧军装：营地防御 +4；持枪迎击时战力额外 +2。"
           }
         },
         "mainComponentId": "4:78"
@@ -1927,7 +1927,7 @@ export const UI_SPEC = {
         "visible": true,
         "fillHex": "#d98a3c",
         "fillOpacity": 1,
-        "content": "被动 · 旧军装：营地防御 +4；持枪迎击时有效战力额外 +2",
+        "content": "被动 · 旧军装：营地防御 +4；持枪迎击时战力额外 +2。",
         "fontSize": 27,
         "fontName": {
           "family": "Noto Sans SC",
@@ -1978,11 +1978,11 @@ export const UI_SPEC = {
           },
           "Stats#4:4": {
             "type": "TEXT",
-            "value": "初始生命 95 / 100 · 饱食 75 / 水分 70 · 口粮 2、净水 3、急救包 3、9mm 2、废料 0、元件 1、瓶盖 18"
+            "value": "初始生命 95/100 · 饱食 75/100 · 水分 70/100 · 口粮 2、净水 3、急救包 3、9mm 2、废料 0、元件 1、瓶盖 18"
           },
           "Passive#4:5": {
             "type": "TEXT",
-            "value": "被动 · 战地手艺：急救包多恢复 15 点生命；白昼原地休整多恢复 4 点生命"
+            "value": "被动 · 战地手艺：急救包多恢复 15 点生命；白天休整额外恢复 4 点生命。"
           }
         },
         "mainComponentId": "4:78"
@@ -2103,7 +2103,7 @@ export const UI_SPEC = {
         "visible": true,
         "fillHex": "#c8c4bc",
         "fillOpacity": 1,
-        "content": "初始生命 95 / 100 · 饱食 75 / 水分 70 · 口粮 2、净水 3、急救包 3、9mm 2、废料 0、元件 1、瓶盖 18",
+        "content": "初始生命 95/100 · 饱食 75/100 · 水分 70/100 · 口粮 2、净水 3、急救包 3、9mm 2、废料 0、元件 1、瓶盖 18",
         "fontSize": 27,
         "fontName": {
           "family": "Noto Sans SC",
@@ -2135,7 +2135,7 @@ export const UI_SPEC = {
         "visible": true,
         "fillHex": "#d98a3c",
         "fillOpacity": 1,
-        "content": "被动 · 战地手艺：急救包多恢复 15 点生命；白昼原地休整多恢复 4 点生命",
+        "content": "被动 · 战地手艺：急救包多恢复 15 点生命；白天休整额外恢复 4 点生命。",
         "fontSize": 27,
         "fontName": {
           "family": "Noto Sans SC",

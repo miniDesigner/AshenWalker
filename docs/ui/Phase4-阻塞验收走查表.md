@@ -21,6 +21,7 @@
 | 玩法按钮命中与滚动 | ✅ | `tests/test-gameplay.mjs`：搜寻/结算/地图选点前往/快捷补给/结束白昼/黑夜修墙/第七夜兽潮结局/重开；内容区与弹窗均支持拖动滚动 |
 | 微信输入双通道与去重 | ✅ | `wx.onTouchStart/Move/End` + `wx.onMouseDown/wx.onWheel` 兜底，60ms 同坐标去重，拖拽不误触 |
 | B-0~B-3 预埋守护 | ✅ | 16 项原有测试全绿 |
+| Ardot 界面内容同步与视觉核查 | ✅ | 第 5 页「完整玩法界面」`screen:play` + 4 平级 overlay + `group:safeArea`；出身卡文案与 `engine.ORIGINS` 对齐；重导 spec 130 节点；截图核查主屏/地图/结局并修复舞台印章溢出 |
 | 合计 | **57/57 通过** | `node --test "tests/test-*.mjs"` |
 
 ## 2. 真机矩阵（待人工执行，阻塞项）
