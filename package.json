@@ -1,0 +1,10 @@
+{
+  "name": "ashen-walker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "灰烬行者 ASHEN WALKER · 核战后200年废土生存微信小游戏",
+  "scripts": {
+    "test": "node --test \"tests/test-*.mjs\""
+  }
+}

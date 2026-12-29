@@ -1,0 +1,22 @@
+{
+  "title": "灰烬行者 · ASHEN WALKER",
+  "subtitle": "核战后二百年 · 被流放者",
+  "playerId": "流放者 A-07",
+  "days": 7,
+  "ap": { "day": 3, "night": 2 },
+  "ageRating": "8+",
+  "autoDebug": false,
+  "design": {
+    "fileId": "763212787921132",
+    "baseWidth": 430,
+    "baseHeight": 932,
+    "dpr": 3,
+    "canvasWidth": 1290,
+    "canvasHeight": 2796,
+    "safeBase": 177,
+    "safePt": 59,
+    "contentBaseHeight": 873
+  },
+  "cloud": { "envId": "【待填：微信云环境ID】" },
+  "icp": { "filingNo": "【待填：服务备案号】", "entity": "摩若游戏（广州）有限公司" }
+}

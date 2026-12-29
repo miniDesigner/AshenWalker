@@ -1,0 +1,11 @@
+{
+  "envId": "【待填：微信云环境ID】",
+  "functionRoot": "cloudfunctions/",
+  "functions": [
+    { "name": "login" },
+    { "name": "getProfile" },
+    { "name": "putProfile" },
+    { "name": "settle" },
+    { "name": "initCollections" }
+  ]
+}
