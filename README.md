@@ -19,7 +19,8 @@
 ## 目录结构
 
 - `src/` 业务真相源
-- `config/` 配置文件
+- `game.json` / `game.js` 微信小游戏根目录入口（必须同级）
+- `config/project-meta.json` 项目策划与设计元数据（非微信入口配置）
 - `assets/` 图片、字体与音频素材
 - `docs/` 策划案、UI 契约与元素对照表、申报材料
 - `cloudfunctions/` 云函数骨架（Stage B 预埋 B-2）
@@ -31,8 +32,8 @@
 
 | 阶段 | 状态 |
 |---|---|
-| Stage A · 项目初始化（目录 / 仓库 / 基础文件） | 进行中 |
-| Stage B · 初步架构 + Ardot UI 对接 + 申报三件套 | 待开始 |
+| Stage A · 项目初始化（目录 / 仓库 / 基础文件） | 已完成 |
+| Stage B · 初步架构 + Ardot UI 对接 + 申报三件套 | 已完成 Phase 2/3；Phase 4 真机 / PC 对照待人工执行 |
 | Stage C · 微信登录 / 头像昵称 / 云存档接入 | 待开始 |
 | Stage D · 提审与发布 | 待开始 |
 
