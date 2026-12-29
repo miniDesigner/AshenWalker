@@ -4,13 +4,26 @@
   <meta charset="utf-8">
   <title>灰烬行者 ASHEN WALKER · 浏览器预览</title>
   <style>
-    body { margin: 0; background: #080a0b; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    body { margin: 0; background: #080a0b; color: #e8d8bc; font: 13px/1.5 sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; gap: 24px; }
     #stage { box-shadow: 0 0 40px rgba(0,0,0,0.8); }
-    canvas { display: block; }
+    canvas { display: block; cursor: pointer; }
+    #side { display: flex; flex-direction: column; gap: 8px; min-width: 160px; }
+    #side button { background: #1c1c17; color: #e8d8bc; border: 1px solid #c89b5b66; padding: 8px 12px; cursor: pointer; text-align: left; }
+    #side button:hover { background: #2a241d; }
+    #log { font-size: 11px; opacity: .7; max-width: 220px; }
   </style>
 </head>
 <body>
-  <div id="stage"><canvas id="game" width="430" height="932"></canvas></div>
+  <div id="stage"><canvas id="game" width="1290" height="2796"></canvas></div>
+  <div id="side">
+    <button data-scene="loading">loading</button>
+    <button data-scene="start">start</button>
+    <button data-scene="origin">origin</button>
+    <button data-scene="camp">camp</button>
+    <button data-overlay="briefing">overlay:briefing</button>
+    <button data-overlay="settings">overlay:settings</button>
+    <div id="log">点击画布测试命中</div>
+  </div>
   <script type="module">
     import { createRenderContext } from '../src/system/RenderDpr.js';
     import { FontSystem } from '../src/system/FontSystem.js';
@@ -27,6 +40,20 @@
     game.start();
     let p = 0;
     const timer = setInterval(() => { p += 0.1; game.loadProgress(Math.min(p, 1)); if (p >= 1) clearInterval(timer); }, 120);
+
+    canvas.addEventListener('click', e => {
+      const r = canvas.getBoundingClientRect();
+      const x = (e.clientX - r.left) * (430 / r.width);
+      const y = (e.clientY - r.top) * (932 / r.height);
+      const hit = game.handleTap(x, y);
+      document.getElementById('log').textContent = hit ? `hit: ${hit.node.name}${hit.scrimConsumed ? ' (scrim)' : ''}` : 'hit: none';
+    });
+    for (const btn of document.querySelectorAll('[data-scene]')) {
+      btn.addEventListener('click', () => { clearInterval(timer); game.enterScene(btn.dataset.scene); });
+    }
+    for (const btn of document.querySelectorAll('[data-overlay]')) {
+      btn.addEventListener('click', () => game.setOverlay(btn.dataset.overlay));
+    }
   </script>
 </body>
 </html>

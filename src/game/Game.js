@@ -1,8 +1,11 @@
-// 主循环与冷启动 Loading 合规界面（B-1）
-// Loading 为纯代码直绘，Ardot screen:loading 是视觉镜像；动态数值一律运行时注入
+// 主循环与 spec 驱动渲染（B-1 合规 + Phase 3 接入）
+// 几何 / 素材 / 文案来自 ui-spec；动态数值、交互态由 runtime override 注入
 import { CONTRACT, computeAdapt } from '../ui/Adapt.js';
-import { HEALTH_ADVICE_TEXT, ageIconLayout, drawHealthAdvice, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
-import { drawIcpFiling } from '../system/IcpFiling.js';
+import { SpecRenderer } from '../ui/SpecRenderer.js';
+import { UI_SPEC } from '../ui/spec/ui-spec.js';
+import { defaultState, overridesFor, applyHitToState } from '../ui/RuntimeState.js';
+import { drawLoadingSteam } from '../ui/ExtraVectors.js';
+import { HEALTH_ADVICE_TEXT, ageIconLayout, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
 
 export class Game {
   constructor(opts) {
@@ -17,116 +20,117 @@ export class Game {
     this.autoDebug = opts.autoDebug === true;
     this.fontDebug = opts.fontDebug === true;
     this.adapt = computeAdapt(this.screenWidth, this.screenHeight, this.safeArea.top, this.safeArea.bottom, CONTRACT);
-    this.scene = 'loading';
-    this.loadingProgress = 0;
+    this.spec = opts.spec || UI_SPEC;
+    this.renderer = new SpecRenderer(this.spec);
+    this.state = defaultState();
+    if (opts.displayName) this.state.displayName = opts.displayName;
     this.tick = 0;
+    this.entries = [];
+    this.images = {};
     this.ageIconImage = null;
+    this._ageIconHash = null;
   }
 
   start() {
-    this._loadAgeIcon();
-    this.renderLoadingScreen();
+    this._loadSpecImages();
+    return this.render();
   }
 
-  _loadAgeIcon() {
+  _loadSpecImages() {
     const wx = globalThis.wx;
-    if (!wx || !wx.createImage) return;
-    try {
-      const img = wx.createImage();
-      img.onload = () => { this.ageIconImage = img; this.renderLoadingScreen(); };
-      img.src = AGE_ICON_PATH;
-    } catch { /* 图标加载失败不阻断启动 */ }
+    const hashes = new Set();
+    for (const list of [...Object.values(this.spec.screens), ...Object.values(this.spec.overlays)]) {
+      for (const n of list) if (n.imageHash) hashes.add(n.imageHash);
+    }
+    for (const hash of hashes) {
+      if (!wx && !globalThis.Image) break;
+      try {
+        const img = wx && wx.createImage ? wx.createImage() : new globalThis.Image();
+        img.onload = () => { this.images[hash] = img; this.render(); };
+        img.src = AGE_ICON_PATH;
+        this.ageIconImage = img;
+        this._ageIconHash = hash;
+      } catch { /* 图标加载失败不阻断启动，绘制合规降级占位 */ }
+    }
   }
 
   loadProgress(p) {
-    this.loadingProgress = Math.max(0, Math.min(1, Number(p) || 0));
-    this.renderLoadingScreen();
+    this.state.loadingProgress = Math.max(0, Math.min(1, Number(p) || 0));
+    return this.render();
   }
 
-  renderLoadingScreen() {
+  enterScene(scene) {
+    if (!this.spec.screens[scene]) throw new Error(`未知界面 ${scene}`);
+    this.state.scene = scene;
+    this.state.overlay = null;
+    return this.render();
+  }
+
+  setOverlay(name) {
+    this.state.overlay = name && this.spec.overlays[name] ? name : null;
+    return this.render();
+  }
+
+  handleTap(x, y) {
+    const hit = this.renderer.hitTest(this.entries, x, y, {
+      interactiveOnly: true,
+      overlay: this.state.overlay
+    });
+    if (hit && applyHitToState(this.state, hit)) this.render();
+    return hit;
+  }
+
+  step() {
+    this.tick += 1;
+    return this.render();
+  }
+
+  render() {
     const ctx = this.ctx;
     const w = this.screenWidth;
     const h = this.screenHeight;
     ctx.save();
     ctx.clearRect(0, 0, w, h);
 
-    // 灰烬地平线背景（中继塔 + 火堆的极简剪影）
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#101417');
-    bg.addColorStop(0.62, '#1d1b18');
-    bg.addColorStop(1, '#0b0d0e');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+    const overrides = overridesFor(this.state);
+    const entries = this.renderer.collect(this.state.scene, this.adapt, overrides, { overlay: this.state.overlay });
+    this.entries = entries;
+    this.renderer.draw(ctx, entries, { adapt: this.adapt, images: this.images });
 
-    const horizon = h * 0.66;
-    ctx.fillStyle = '#2a241d';
-    ctx.fillRect(0, horizon, w, h - horizon);
-    // 旧中继塔剪影
-    ctx.fillStyle = '#4b3d2e';
-    ctx.fillRect(w * 0.72, horizon - 92, 6, 92);
-    ctx.fillRect(w * 0.71, horizon - 92, 26, 3);
-    // 营地火堆光晕
-    const glow = ctx.createRadialGradient(w * 0.3, horizon - 8, 2, w * 0.3, horizon - 8, 64);
-    glow.addColorStop(0, 'rgba(232, 146, 58, 0.65)');
-    glow.addColorStop(1, 'rgba(232, 146, 58, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(w * 0.3 - 64, horizon - 72, 128, 128);
+    let result = { scene: this.state.scene, overlay: this.state.overlay };
+    if (this.state.scene === 'loading') {
+      // 差异 D2：滤水塔蒸汽矢量由代码补，不改设计稿
+      const horizon = entries.find(e => e.node.name === 'img:horizon');
+      drawLoadingSteam(ctx, horizon && horizon.rect, this.adapt, this.tick);
 
-    // 标题与标语
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#F0E6D2';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText('灰烬行者', w / 2, h * 0.22);
-    ctx.fillStyle = '#C89B5B';
-    ctx.font = '13px sans-serif';
-    ctx.fillText('ASHEN WALKER · 核战后二百年 · 被流放者', w / 2, h * 0.22 + 44);
-    ctx.fillStyle = '#E8D8BC';
-    ctx.font = '14px sans-serif';
-    ctx.fillText('他们划掉了你的名字。', w / 2, h * 0.34);
-    ctx.fillText('你还得再撑七天。', w / 2, h * 0.34 + 24);
-
-    // 进度卡
-    const cardW = Math.min(w - 64, 300);
-    const cardX = (w - cardW) / 2;
-    const cardY = h * 0.66;
-    const cardH = 84;
-    ctx.fillStyle = 'rgba(20, 22, 23, 0.88)';
-    ctx.fillRect(cardX, cardY, cardW, cardH);
-    ctx.strokeStyle = 'rgba(200, 155, 91, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cardX, cardY, cardW, cardH);
-    ctx.fillStyle = '#C89B5B';
-    ctx.font = '12px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('ROVER-7 · 正在校准频段', cardX + 14, cardY + 14);
-    ctx.fillStyle = '#33302b';
-    ctx.fillRect(cardX + 14, cardY + 44, cardW - 28, 6);
-    ctx.fillStyle = '#D98A3C';
-    ctx.fillRect(cardX + 14, cardY + 44, (cardW - 28) * this.loadingProgress, 6);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#E8F4F8';
-    ctx.fillText(`${Math.round(this.loadingProgress * 100)}%`, cardX + cardW - 14, cardY + 58);
-
-    // ICP 备案信息（进度卡下方、健康忠告上方；本项目未下证，显示【待填】）
-    drawIcpFiling(ctx, w, h, cardY + cardH);
-
-    // CADPA 8+ 官方适龄图标（Loading 页常驻，无确认弹窗）
-    const icon = ageIconLayout(w, h);
-    if (this.ageIconImage) {
-      ctx.drawImage(this.ageIconImage, icon.x, icon.y, icon.w, icon.h);
-    } else {
-      ctx.fillStyle = '#2E7D32';
-      ctx.fillRect(icon.x, icon.y, icon.w, icon.h);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('8+', icon.x + icon.w / 2, icon.y + icon.h / 2 - 10);
+      // 合规降级：官方原件未加载完成时，按 spec 几何画绿色 8+ 占位，保证常驻
+      const iconNode = entries.find(e => e.node.name === 'img:cadpa8');
+      if (iconNode && !this.images[iconNode.node.imageHash]) {
+        const r = iconNode.rect;
+        ctx.fillStyle = '#2E7D32';
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `bold ${Math.round(r.w * 0.32)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('8+', r.x + r.w / 2, r.y + r.h / 2);
+      }
+      // B-1 与 IcpFiling 单一真相源对齐（不依赖静态字串）
+      const icon = ageIconLayout(w, h);
+      result = {
+        scene: 'loading',
+        healthAdvice: HEALTH_ADVICE_TEXT,
+        ageRating: icon.rating,
+        iconMin: iconNode ? iconNode.rect.w : icon.w,
+        progress: this.state.loadingProgress
+      };
     }
-
-    // 《健康游戏忠告》全文常驻
-    drawHealthAdvice(ctx, w, h);
     ctx.restore();
-    return { scene: 'loading', healthAdvice: HEALTH_ADVICE_TEXT, ageRating: icon.rating, iconMin: icon.w };
+    return result;
+  }
+
+  // 兼容旧调用名：Loading 的合规信息由 spec 驱动渲染返回
+  renderLoadingScreen() {
+    return this.render();
   }
 }
