@@ -75,7 +75,7 @@ export class SpecRenderer {
     // overlay 在 Ardot 中横向排在 x=1450（画板外），运行时平移到物理屏内
     const overlayShiftX = overlayRoot ? -(overlayRoot[0].x / CONTRACT.DPR) * adapt.k : 0;
 
-    const build = (nodes, shiftX) => {
+    const build = (nodes, shiftX, source) => {
       for (const specNode of nodes) {
         const node = resolveNode(specNode, overrides);
         if (node.visible === false) continue;
@@ -101,25 +101,33 @@ export class SpecRenderer {
           rect.x += shiftX;
         }
         rectById.set(node.id, rect);
-        entries.push({ node, rect, domain: coordDomainOf(node, CONTRACT) });
+        entries.push({ node, rect, domain: coordDomainOf(node, CONTRACT), source });
       }
     };
 
-    build(list, 0);
-    if (overlayRoot) build(overlayRoot, overlayShiftX);
+    build(list, 0, 'screen');
+    if (overlayRoot) build(overlayRoot, overlayShiftX, 'overlay');
     return entries;
   }
 
-  /** 命中同源：与渲染共用 collect 的 rect；返回最上层可交互节点 */
+  /** 命中同源：与渲染共用 collect 的 rect；返回最上层可交互节点
+   *  opts.interactiveNames 为可点击节点名白名单（排除 HUD 展示绑定与按钮文字）；
+   *  opts.overlay 有值时只响应弹窗层，点击遮罩或面板空白均消耗为关闭弹窗。
+   */
   hitTest(entries, x, y, opts = {}) {
+    const allowed = opts.interactiveNames ? new Set(opts.interactiveNames) : null;
+    const isInteractive = node => allowed ? allowed.has(node.name) : /^bind:/.test(node.name);
     for (let i = entries.length - 1; i >= 0; i--) {
-      const { node, rect } = entries[i];
+      const { node, rect, source } = entries[i];
       if (node.visible === false || node.name === 'scrim:modal') continue;
+      if (opts.overlay && source === 'screen') continue;
       if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
-        const hit = (opts.interactiveOnly === true)
-          ? /^(bind:|txt:nav|panel:|scrim:)/.test(node.name)
-          : true;
-        if (hit) return { node, rect };
+        if (opts.interactiveOnly === true) {
+          if (isInteractive(node)) return { node, rect };
+          if (opts.overlay && /^panel:/.test(node.name)) return { node, rect, scrimConsumed: true };
+        } else {
+          return { node, rect };
+        }
       }
     }
     // 弹窗遮罩消耗点击，防止穿透到底层

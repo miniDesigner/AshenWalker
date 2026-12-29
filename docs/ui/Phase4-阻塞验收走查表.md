@@ -14,9 +14,12 @@
 | 居中 / 右固定 / 底部 MAX 锚定 | ✅ | `txt:gameTitle` 居中；`frame:navBar` 底 = `H-bottom` |
 | 静态图 alpha = opacity × imageOpacity | ✅ | `0.8 × 0.5 = 0.4` 断言通过 |
 | 运行态注入优先于静态占位 | ✅ | `bind:ap` / `bind:resourceBar` / `txt:progressPct` / `frame:progressBarFill` |
-| 命中同源与弹窗遮罩不穿透 | ✅ | `hitTest` 与渲染共用 `collect`；`scrimConsumed=true` |
+| 命中同源与弹窗遮罩不穿透 | ✅ | `hitTest` 与渲染共用 `collect`；`scrimConsumed=true`；`interactiveNames` 白名单排除 HUD 展示绑定与按钮文字 |
+| 全 spec 按钮中心命中即自身 | ✅ | 10 个 `bind:*` 按钮逐一按真实 rect 中心命中断言，不被 `txt:navLabel` 抢占 |
+| 七昼夜玩法闭环与结局 | ✅ | `tests/test-gameplay.mjs`：探索/建造/补给/推进昼夜、第 7 夜不可绕过长夜兽潮、结局重开 |
+| 微信输入双通道与去重 | ✅ | `wx.onTouchStart` + `wx.onMouseDown` 兜底，60ms 同坐标去重 |
 | B-0~B-3 预埋守护 | ✅ | 16 项原有测试全绿 |
-| 合计 | **42/42 通过** | `node --test "tests/test-*.mjs"` |
+| 合计 | **47/47 通过** | `node --test "tests/test-*.mjs"` |
 
 ## 2. 真机矩阵（待人工执行，阻塞项）
 

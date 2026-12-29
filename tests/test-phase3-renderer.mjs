@@ -64,6 +64,7 @@ test('Phase 3 运行态注入优先于 spec 静态占位', () => {
   const entries = renderer.collect('camp', adapt, overrides);
   const ap = entries.find(e => e.node.name === 'bind:ap');
   assert.equal(ap.node.content, '行动点 1 / 3');
+  assert.match(entries.find(e => e.node.name === 'txt:dayPhase').node.content, /无籍/);
   const res = entries.find(e => e.node.name === 'bind:resourceBar');
   assert.match(res.node.content, /废料 9/);
 

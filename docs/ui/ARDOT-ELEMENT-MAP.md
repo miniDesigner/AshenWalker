@@ -30,7 +30,7 @@
 | 17 | camp | `frame:statusBar` + 绑定 | `RuntimeState.overridesFor` | 昼夜/AP/生命/资源运行态注入 | `4:94` + `4:95..4:98` | 0/177/1290/220, STRETCH/MIN | content | 第 01 日 · 白昼 / 行动点 3/3 | 已接入（运行态） | 已确认 |
 | 18 | camp | `frame:campScene` | `SpecRenderer` + `RuntimeState` | 营地火堆/围墙/设施 | `4:99` + `4:100..4:113` | 0/425/1290/1020, STRETCH/MIN | content | 围墙 0/4 段 · 设施未建 | 已接入（运行态） | 已确认 |
 | 19 | camp | `frame:logPanel` | `RuntimeState.overridesFor` | ROVER-7 行动日志（运行时追加） | `4:114` + `4:115..4:119` | 40/1470/1210/840, STRETCH/MIN | content | 开局 3 条 + 出闸记录 | 已接入（运行态） | 已确认 |
-| 20 | camp | `frame:navBar` + 5 按钮 | `SpecRenderer` + `RuntimeState` | 地图/营地/背包/日志/设置，命中同源 | `4:120`(STRETCH/MAX) + `4:123..4:127` ← `4:121 C_NavButton` | 0/2380/1290/416 | content / full(MAX) | Label#4:6 属性绑定 | 已接入 | 已确认 |
+| 20 | camp | `frame:navBar` + 5 按钮 | `SpecRenderer` + `RuntimeState` + `Gameplay` | 地图=出闸探索 / 营地=修墙建造 / 背包=进食补给 / 日志=推进昼夜（白昼3AP→黑夜2AP→过夜结算）/ 设置=协议弹窗；`interactiveNames` 白名单排除 `txt:navLabel` 抢占 | `4:120`(STRETCH/MAX) + `4:123..4:127` ← `4:121 C_NavButton` | 0/2380/1290/416 | content / full(MAX) | Label#4:6 属性绑定 | 已接入（玩法闭环） | 已确认 |
 | 21 | camp | `overlay:settings` | `SpecRenderer.collect(..., {overlay})` | 设置/协议入口，scrim 消耗点击 | `4:128`（`scrim:modal` + `panel:settings`） | 1450/0/1290/2796, `fills:[]` | overlay | 用户协议 · 隐私政策 · 适龄提示 8+ | 已接入 | 已确认 |
 
 ## 2. 差异处理记录
@@ -53,13 +53,15 @@
 | `tools/ardot-sync/export-ui-spec.mjs` | 合并全画布几何快照与约束快照，过滤 `guide:*` / `group:safeArea` / `C_*` 子树，导出 130 节点 | 全文 | 156→130（过滤 26），`FLATTEN=1` 通过 |
 | `tools/ardot-sync/snapshot/full-canvas.jsonl` / `constraints-canvas.jsonl` | 唯一设计文件 `763212787921132` 全画布深读快照（13 根 / 156 节点） | — | 两份快照 id 集合一致 |
 | `src/ui/spec/ui-spec.json` / `ui-spec.js` | 同源 spec 数据，含 4 screens + 2 overlays + bindings + frames | — | 序列化深比较一致 |
-| `src/ui/SpecRenderer.js` | `collect` / `hitTest` / `draw` 同源；满宽 STRETCH 贴物理屏宽覆盖组件子层；静态图 alpha=opacity×imageOpacity | 全文 | 非基准屏宽断言通过 |
-| `src/ui/RuntimeState.js` | 运行态注入优先级（运行时 > 静态占位）与命中转状态 | 全文 | 动态 AP / 资源 / 进度断言通过 |
+| `src/ui/SpecRenderer.js` | `collect` / `hitTest` / `draw` 同源；满宽 STRETCH 贴物理屏宽覆盖组件子层；静态图 alpha=opacity×imageOpacity；`interactiveNames` 白名单 + overlay 分层不穿透 | 全文 | 非基准屏宽断言通过；10 个按钮中心命中即自身 |
+| `src/ui/RuntimeState.js` | 运行态注入优先级（运行时 > 静态占位）与命中转状态；导出 `INTERACTIVE_BINDINGS` | 全文 | 动态 AP / 资源 / 进度断言通过 |
+| `src/game/Gameplay.js` | 七昼夜 Demo 玩法状态机：3 出身数值、14 地点探索、4 段围墙 + 3 设施、补给、昼夜推进、夜袭公式与结局 | 全文 | `tests/test-gameplay.mjs` 全绿 |
+| `src/system/TouchInput.js` | `wx.onTouchStart` + `wx.onMouseDown` 双通道，60ms 同坐标去重 | 全文 | PC 端点击兜底通过 |
 | `src/ui/ExtraVectors.js` | 差异 D2：Loading 滤水塔蒸汽矢量代码补 | 全文 | `img:horizon` 锚定，不改设计稿 |
-| `src/game/Game.js` | 主循环改 spec 驱动；合规降级占位与 {overlay} 接入 | 全文 | 42/42 测试通过 |
-| `preview/index.html` | 浏览器预览接入场景切换与点击命中调试 | 全文 | 可直接本地打开对照 |
-| `docs/ui/Phase4-阻塞验收走查表.md` | 代码侧自检 42/42；真机矩阵与微信 PC 对照列待执行 | 全文 | 阻塞项未冒充通过 |
-| `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` | Phase 2/3 守护测试 12 项 | 全文 | 全绿 |
+| `src/game/Game.js` | 主循环改 spec 驱动；合规降级占位与 {overlay} 接入；`handleTap` 传命中白名单 | 全文 | 47/47 测试通过 |
+| `preview/index.html` | 浏览器预览接入场景切换、营地玩法说明与点击命中调试 | 全文 | 可直接本地打开对照 |
+| `docs/ui/Phase4-阻塞验收走查表.md` | 代码侧自检 47/47；真机矩阵与微信 PC 对照列待执行 | 全文 | 阻塞项未冒充通过 |
+| `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` / `test-gameplay.mjs` | Phase 2/3/玩法守护测试 17 项 | 全文 | 全绿 |
 
 ## 4. 签字栏
 

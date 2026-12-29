@@ -3,7 +3,7 @@
 import { CONTRACT, computeAdapt } from '../ui/Adapt.js';
 import { SpecRenderer } from '../ui/SpecRenderer.js';
 import { UI_SPEC } from '../ui/spec/ui-spec.js';
-import { defaultState, overridesFor, applyHitToState } from '../ui/RuntimeState.js';
+import { defaultState, overridesFor, applyHitToState, INTERACTIVE_BINDINGS } from '../ui/RuntimeState.js';
 import { drawLoadingSteam } from '../ui/ExtraVectors.js';
 import { HEALTH_ADVICE_TEXT, ageIconLayout, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
 import { normalizeSafeArea } from '../system/SafeArea.js';
@@ -120,6 +120,7 @@ export class Game {
   handleTap(x, y) {
     const hit = this.renderer.hitTest(this.entries, x, y, {
       interactiveOnly: true,
+      interactiveNames: INTERACTIVE_BINDINGS,
       overlay: this.state.overlay
     });
     if (hit && applyHitToState(this.state, hit)) this.render();
