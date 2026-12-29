@@ -1,4 +1,4 @@
-// 端到端守护：所有可点击按钮命中同源 + 七昼夜玩法闭环 + 微信输入兜底
+// 端到端守护：spec 按钮命中同源 + 对标 HTML 完整玩法链路 + 微信输入兜底
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/Game.js';
@@ -6,16 +6,9 @@ import { SpecRenderer } from '../src/ui/SpecRenderer.js';
 import { UI_SPEC } from '../src/ui/spec/ui-spec.js';
 import { computeAdapt } from '../src/ui/Adapt.js';
 import { INTERACTIVE_BINDINGS } from '../src/ui/RuntimeState.js';
-import { ORIGINS } from '../src/game/Gameplay.js';
+import { ORIGINS } from '../src/game/engine.js';
 import { bindTouchInput } from '../src/system/TouchInput.js';
-
-function mockCtx() {
-  return {
-    save() {}, restore() {}, clearRect() {}, beginPath() {}, rect() {}, clip() {},
-    moveTo() {}, lineTo() {}, stroke() {}, arcTo() {}, closePath() {}, ellipse() {}, fill() {},
-    fillRect() {}, fillText() {}, createLinearGradient() { return { addColorStop() {} }; }
-  };
-}
+import { mockCtx } from './helpers/mock-canvas.mjs';
 
 function makeGame(w = 375, h = 812, top = 44, bottom = 812) {
   return new Game({ ctx: mockCtx(), screenWidth: w, screenHeight: h,
@@ -28,6 +21,25 @@ function tapBind(game, name) {
   assert.ok(entry, `按钮 ${name} 不在当前渲染 entries 中`);
   const hit = game.handleTap(entry.rect.x + entry.rect.w / 2, entry.rect.y + entry.rect.h / 2);
   return hit ? hit.node.name : null;
+}
+
+/** play 模式下按 act 点击真实按钮（必要时先滚动内容区，使用 GameCanvasUI 生成的 rect） */
+function tapAct(game, act) {
+  let btn = game.uiState.buttons.find(b => b.act === act && !b.disabled);
+  assert.ok(btn, `按钮 ${act} 不存在或禁用`);
+  const r = game.adapt;
+  const cr = game.uiState.contentRect;
+  if (btn.layer === 'content') {
+    const origY = btn.y + game.uiState.scrollY;
+    const delta = origY + btn.h / 2 - (cr.y + cr.h / 2);
+    if (Math.abs(delta) > 4) {
+      game.handleDrag(-delta * r.k);
+      btn = game.uiState.buttons.find(b => b.act === act && !b.disabled);
+    }
+  }
+  const hit = game.handleTap(r.ox + (btn.x + btn.w / 2) * r.k, game.safeArea.top + (btn.y + btn.h / 2) * r.k);
+  assert.ok(hit, `点击 ${act} 未命中`);
+  return hit;
 }
 
 test('全 spec 可点击按钮：中心命中即自身，不被文字或 HUD 绑定抢占', () => {
@@ -47,82 +59,102 @@ test('全 spec 可点击按钮：中心命中即自身，不被文字或 HUD 绑
   }
 });
 
-test('营地首次进入弹出生存简报，点遮罩关闭且点击不穿透底层', () => {
+test('起始三界面 → 确认出身自动进入完整玩法模式（初始状态对标 HTML）', () => {
   const game = makeGame();
   game.enterScene('start');
   tapBind(game, 'bind:startBtn');
   assert.equal(game.state.scene, 'origin');
   tapBind(game, 'bind:originScavenger');
   tapBind(game, 'bind:originConfirmBtn');
-  assert.equal(game.state.scene, 'camp');
-  assert.equal(game.state.overlay, 'briefing', '首次进入营地应弹出生存简报');
-  assert.equal(game.state.origin, 'scavenger');
-  assert.equal(game.state.hp, ORIGINS.scavenger.hp);
-
-  // 弹窗打开时点底层「地图」按钮坐标，不得触发探索
-  const beforeAp = game.state.ap;
-  const map = game.entries.find(e => e.node.name === 'bind:navMap');
-  const consumed = game.handleTap(map.rect.x + map.rect.w / 2, map.rect.y + map.rect.h / 2);
-  assert.equal(consumed.scrimConsumed, true);
-  assert.equal(game.state.overlay, null);
-  assert.equal(game.state.ap, beforeAp, '关闭弹窗的点击不得穿透到地图按钮');
+  assert.equal(game.play, true, '确认出身后应进入完整玩法画布');
+  assert.equal(game.ctx.calls.texts.length > 0, true, '玩法画布必须绘制文字');
+  const st = game.engineState || null;
+  assert.ok(st);
+  assert.equal(st.origin, 'scav');
+  assert.equal(st.day, 1);
+  assert.equal(st.phase, 'day');
+  assert.equal(st.ap, 3);
+  assert.equal(st.hp, ORIGINS.scav.hp);
+  assert.equal(st.food, ORIGINS.scav.kit.food);
 });
 
-test('营地四按钮均产生真实玩法变化：探索 / 建造 / 补给 / 推进昼夜', () => {
+test('玩法按钮命中即动作：搜寻 / 修墙 / 快捷进食 / 地图选择 / 结束白昼', () => {
   const game = makeGame();
-  game.enterScene('camp');
-  game.state.overlay = null;
-  game.state.selectedOrigin = 'scavenger';
-  game.state.origin = 'scavenger';
-  const startAp = game.state.ap;
-  const startScrap = game.state.resources.scrap;
-  const startLogs = game.state.logs.length;
+  game.enterPlay('scavenger');
+  const st = game.engineState;
+  const ap0 = st.ap;
+  const scrap0 = st.scrap;
 
-  assert.equal(tapBind(game, 'bind:navMap'), 'bind:navMap');
-  assert.equal(game.state.ap, startAp - 1);
-  assert.ok(game.state.resources.scrap > startScrap, '探索应产出废料');
-  assert.ok(game.state.logs.length >= startLogs);
+  tapAct(game, 'search');
+  assert.equal(st.ap, ap0 - 1, '搜寻消耗 1 AP');
+  assert.ok(st.scrap >= scrap0, '搜寻产出资源或保持');
+  assert.equal(st.ui.stage.type, 'result', '搜寻后应出现结算面板');
+  tapAct(game, 'continue');
+  assert.equal(st.ui.stage.type, 'camp');
 
-  assert.equal(tapBind(game, 'bind:navCamp'), 'bind:navCamp');
-  assert.equal(game.state.wall, 1, '营地按钮应修出第 1 段围墙');
-  assert.equal(game.state.ap, startAp - 2);
+  tapAct(game, 'map');
+  assert.equal(game.uiState.modal, 'map');
+  tapAct(game, 'closeModal');
+  assert.equal(game.uiState.modal, null);
 
-  const beforeFood = game.state.food;
-  assert.equal(tapBind(game, 'bind:navBag'), 'bind:navBag');
-  assert.ok(game.state.food > beforeFood, '补给应恢复饱食');
+  const sat0 = st.satiety;
+  tapAct(game, 'quickEat');
+  assert.ok(st.satiety > sat0 || st.satiety === 100, '快捷进食应提高饱食');
 
-  assert.equal(tapBind(game, 'bind:navLog'), 'bind:navLog');
-  assert.equal(game.state.phase, '黑夜', '日志按钮应推进到黑夜');
-  assert.equal(game.state.ap, 2, '黑夜 AP 应为 2');
-
-  assert.equal(tapBind(game, 'bind:navSettings'), 'bind:navSettings');
-  assert.equal(game.state.overlay, 'settings');
+  tapAct(game, 'endDay');
+  assert.equal(st.phase, 'dusk');
+  tapAct(game, 'enterNight');
+  assert.equal(st.phase, 'night');
+  assert.equal(st.ap, 2);
 });
 
-test('第 7 夜必到长夜兽潮，无法用推进时间绕过；结局后可重开', () => {
+test('地图弹窗：选择地点 → 前往探索，扣 1 AP 并进入事件阶段', () => {
   const game = makeGame();
-  game.enterScene('camp');
-  game.state.overlay = null;
-  game.state.origin = 'deserter';
-  game.state.selectedOrigin = 'deserter';
-  game.state.day = 7;
-  game.state.phase = '黑夜';
-  game.state.ap = 0;
-  game.state.wall = 4;
-  game.state.facilities = { bench: true, collector: true, tower: true };
-  game.state.resources.ammo9 = 2;
+  game.enterPlay('scavenger');
+  const st = game.engineState;
+  const ap0 = st.ap;
+  tapAct(game, 'map');
+  assert.equal(game.uiState.modal, 'map');
+  const pick = game.uiState.buttons.find(b => b.act === 'mapSelect' && b.locId === 'hospital');
+  assert.ok(pick, '地图应包含医院');
+  const r = game.adapt;
+  game.handleTap(r.ox + (pick.x + pick.w / 2) * r.k, game.safeArea.top + (pick.y + pick.h / 2) * r.k);
+  assert.equal(game.uiState.mapSelected, 'hospital');
+  tapAct(game, 'mapGo');
+  assert.equal(game.uiState.modal, null);
+  assert.equal(st.ap, ap0 - 1);
+  assert.equal(st.ui.stage.type, 'event');
+  assert.equal(st.ui.stage.event.locId, 'hospital');
+});
 
-  tapBind(game, 'bind:navLog');
-  assert.ok(game.state.ending, '第 7 夜推进后必须结算结局');
-  assert.equal(game.state.ending.kind, 'success');
-  assert.match(game.state.ending.title, /东岸接收站，记录已收到/);
-  assert.match(game.state.logs.join(' '), /长夜兽潮/);
+test('黑夜修墙 → 第七夜结局结算 → 重开', () => {
+  const game = makeGame();
+  game.enterPlay('deserter');
+  const st = game.engineState;
+  st.day = 7;
+  st.phase = 'night';
+  st.ap = 2;
+  st.scrap = 10;
+  st.wall = 3;
+  game.render();
 
-  // 结局后点击任意玩法按钮重开，回到出身选择
-  tapBind(game, 'bind:navMap');
-  assert.equal(game.state.scene, 'origin');
-  assert.equal(game.state.ending, null);
-  assert.equal(game.state.day, 1);
+  tapAct(game, 'wall');
+  assert.equal(st.wall, 4);
+  assert.equal(st.ap, 1);
+  if (st.ui.stage.type === 'result') tapAct(game, 'continue');
+
+  tapAct(game, 'sleep');
+  assert.equal(st.ui.stage.type, 'raid', '第七夜必到长夜兽潮');
+  tapAct(game, 'raidAct');
+  if (st.ui.stage.type === 'result') tapAct(game, 'continue');
+  assert.equal(st.over, true, '第七夜结算后应结束');
+  assert.equal(game.uiState.modal, 'end');
+  assert.ok(game.uiState.outcome && game.uiState.outcome.rank, '应生成结局评级');
+  assert.ok(game.ctx.calls.texts.some(c => c.t.includes(game.uiState.outcome.rank)), '结局弹窗应显示评级');
+
+  tapAct(game, 'restart');
+  assert.equal(game.play, false);
+  assert.equal(game.state.scene, 'start');
 });
 
 test('微信 PC 端 wx.onMouseDown 兜底与重复点击去重', () => {

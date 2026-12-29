@@ -6,23 +6,27 @@
   <style>
     body { margin: 0; background: #080a0b; color: #e8d8bc; font: 13px/1.5 sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; gap: 24px; }
     #stage { box-shadow: 0 0 40px rgba(0,0,0,0.8); }
-    canvas { display: block; cursor: pointer; }
-    #side { display: flex; flex-direction: column; gap: 8px; min-width: 160px; }
+    canvas { display: block; cursor: pointer; touch-action: none; }
+    #side { display: flex; flex-direction: column; gap: 8px; min-width: 180px; }
     #side button { background: #1c1c17; color: #e8d8bc; border: 1px solid #c89b5b66; padding: 8px 12px; cursor: pointer; text-align: left; }
     #side button:hover { background: #2a241d; }
-    #log { font-size: 11px; opacity: .7; max-width: 220px; }
+    #log { font-size: 11px; opacity: .8; max-width: 220px; white-space: pre-wrap; }
   </style>
 </head>
 <body>
   <div id="stage"><canvas id="game" width="1290" height="2796"></canvas></div>
   <div id="side">
+    <button data-play="scavenger">完整玩法 · 拾荒客</button>
+    <button data-play="deserter">完整玩法 · 逃兵</button>
+    <button data-play="medic">完整玩法 · 赤脚医生</button>
+    <hr style="border:0;border-top:1px solid #c89b5b44;width:100%">
     <button data-scene="loading">loading</button>
     <button data-scene="start">start</button>
     <button data-scene="origin">origin</button>
-    <button data-scene="camp">camp</button>
+    <button data-scene="camp">camp(旧版)</button>
     <button data-overlay="briefing">overlay:briefing</button>
     <button data-overlay="settings">overlay:settings</button>
-    <div id="log">点击画布测试命中<br><br>营地按钮：<br>地图=出闸探索<br>营地=修墙/建造<br>背包=进食补给<br>日志=推进昼夜<br>设置=协议弹窗</div>
+    <div id="log">点击画布测试命中；拖动或滚轮滚动内容区。</div>
   </div>
   <script type="module">
     import { createRenderContext } from '../src/system/RenderDpr.js';
@@ -40,13 +44,33 @@
     game.start();
     game.startBootLoop();
 
-    canvas.addEventListener('click', e => {
+    const logEl = document.getElementById('log');
+    const toXY = e => {
       const r = canvas.getBoundingClientRect();
-      const x = (e.clientX - r.left) * (430 / r.width);
-      const y = (e.clientY - r.top) * (932 / r.height);
-      const hit = game.handleTap(x, y);
-      document.getElementById('log').textContent = hit ? `hit: ${hit.node.name}${hit.scrimConsumed ? ' (scrim)' : ''}` : 'hit: none';
+      return { x: (e.clientX - r.left) * (430 / r.width), y: (e.clientY - r.top) * (932 / r.height) };
+    };
+    let dragStart = null, dragged = false;
+    canvas.addEventListener('pointerdown', e => {
+      dragStart = toXY(e); dragged = false;
+      canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
     });
+    canvas.addEventListener('pointermove', e => {
+      if (!dragStart) return;
+      const p = toXY(e);
+      const dy = p.y - dragStart.y;
+      if (Math.abs(dy) > 4) { dragged = true; game.handleDrag(dy); dragStart = p; }
+    });
+    canvas.addEventListener('pointerup', e => {
+      if (dragged || !dragStart) { dragStart = null; return; }
+      const p = toXY(e);
+      dragStart = null;
+      const hit = game.handleTap(p.x, p.y);
+      logEl.textContent = hit ? `hit: ${hit.node ? hit.node.name : hit.act || hit.index}` : 'hit: none';
+    });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); game.handleDrag(e.deltaY); }, { passive: false });
+    for (const btn of document.querySelectorAll('[data-play]')) {
+      btn.addEventListener('click', () => { game.enterPlay(btn.dataset.play); logEl.textContent = `已进入完整玩法（${btn.dataset.play}）`; });
+    }
     for (const btn of document.querySelectorAll('[data-scene]')) {
       btn.addEventListener('click', () => {
         game.enterScene(btn.dataset.scene);

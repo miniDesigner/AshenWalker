@@ -27,5 +27,8 @@ if (canvas && wx) {
     safeArea, renderDpr, fontSystem, cloudClient, autoDebug: AUTO_DEBUG, fontDebug: FONT_DEBUG });
   game.start();
   game.startBootLoop(); // 冷启动 Loading 进度、蒸汽动画，完成后自动进入 start 界面
-  bindTouchInput(wx, (x, y) => game.handleTap(x, y));
+  bindTouchInput(wx, (x, y) => game.handleTap(x, y), {
+    dragMode: true,
+    onDrag: dy => game.handleDrag(dy)
+  });
 }

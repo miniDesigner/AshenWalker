@@ -16,10 +16,12 @@
 | 运行态注入优先于静态占位 | ✅ | `bind:ap` / `bind:resourceBar` / `txt:progressPct` / `frame:progressBarFill` |
 | 命中同源与弹窗遮罩不穿透 | ✅ | `hitTest` 与渲染共用 `collect`；`scrimConsumed=true`；`interactiveNames` 白名单排除 HUD 展示绑定与按钮文字 |
 | 全 spec 按钮中心命中即自身 | ✅ | 10 个 `bind:*` 按钮逐一按真实 rect 中心命中断言，不被 `txt:navLabel` 抢占 |
-| 七昼夜玩法闭环与结局 | ✅ | `tests/test-gameplay.mjs`：探索/建造/补给/推进昼夜、第 7 夜不可绕过长夜兽潮、结局重开 |
-| 微信输入双通道与去重 | ✅ | `wx.onTouchStart` + `wx.onMouseDown` 兜底，60ms 同坐标去重 |
+| 文字自动换行（需求 1） | ✅ | `src/ui/TextLayout.js`：中英混排、显式 `\n`、行首标点收敛、最大行数省略号；`SpecRenderer` 与玩法 UI 共用；`tests/test-text-layout.mjs` 4 项 |
+| 完整玩法对标 `ashwalker.html` | ✅ | `tools/sync-engine.mjs` → `src/game/engine.js`（14 地点 / 30 事件 / 3 出身 / 4 天气 / 7 夜袭 / 存档 / 结局）；`src/ui/GameCanvasUI.js` + `src/game/PlayMode.js`；`tests/test-engine-parity.mjs` 5 项 |
+| 玩法按钮命中与滚动 | ✅ | `tests/test-gameplay.mjs`：搜寻/结算/地图选点前往/快捷补给/结束白昼/黑夜修墙/第七夜兽潮结局/重开；内容区与弹窗均支持拖动滚动 |
+| 微信输入双通道与去重 | ✅ | `wx.onTouchStart/Move/End` + `wx.onMouseDown/wx.onWheel` 兜底，60ms 同坐标去重，拖拽不误触 |
 | B-0~B-3 预埋守护 | ✅ | 16 项原有测试全绿 |
-| 合计 | **47/47 通过** | `node --test "tests/test-*.mjs"` |
+| 合计 | **57/57 通过** | `node --test "tests/test-*.mjs"` |
 
 ## 2. 真机矩阵（待人工执行，阻塞项）
 

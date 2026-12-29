@@ -18,6 +18,7 @@ function mockCtx() {
     strokeRect(x, y, w, h) { calls.strokes.push({ x, y, w, h }); },
     drawImage(img, x, y, w, h) { calls.images.push({ x, y, w, h, alpha: this.globalAlpha }); },
     fillText(t, x, y) { calls.texts.push({ t, x, y, alpha: this.globalAlpha }); },
+    measureText(t) { return { width: String(t).length * 7 }; },
     createLinearGradient() { return { addColorStop() {} }; }
   };
 }

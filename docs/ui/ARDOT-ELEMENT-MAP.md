@@ -55,13 +55,17 @@
 | `src/ui/spec/ui-spec.json` / `ui-spec.js` | 同源 spec 数据，含 4 screens + 2 overlays + bindings + frames | — | 序列化深比较一致 |
 | `src/ui/SpecRenderer.js` | `collect` / `hitTest` / `draw` 同源；满宽 STRETCH 贴物理屏宽覆盖组件子层；静态图 alpha=opacity×imageOpacity；`interactiveNames` 白名单 + overlay 分层不穿透 | 全文 | 非基准屏宽断言通过；10 个按钮中心命中即自身 |
 | `src/ui/RuntimeState.js` | 运行态注入优先级（运行时 > 静态占位）与命中转状态；导出 `INTERACTIVE_BINDINGS` | 全文 | 动态 AP / 资源 / 进度断言通过 |
-| `src/game/Gameplay.js` | 七昼夜 Demo 玩法状态机：3 出身数值、14 地点探索、4 段围墙 + 3 设施、补给、昼夜推进、夜袭公式与结局 | 全文 | `tests/test-gameplay.mjs` 全绿 |
-| `src/system/TouchInput.js` | `wx.onTouchStart` + `wx.onMouseDown` 双通道，60ms 同坐标去重 | 全文 | PC 端点击兜底通过 |
+| `src/game/Gameplay.js` | 起始三界面（loading/start/origin）的轻量状态机，确认出身后移交完整玩法引擎 | 全文 | 起始链路测试通过 |
+| `src/ui/TextLayout.js` | 文字自动换行与排版引擎：中英混排逐字/按词断行、显式 `\n`、行首标点收敛、最大行数省略号 | 全文 | `tests/test-text-layout.mjs` 4 项全绿 |
+| `tools/sync-engine.mjs` → `src/game/engine.js` | 从对标实现 `ashwalker.html` 同步完整数据与规则引擎（14 地点 / 30 事件 / 3 出身 / 4 天气 / 7 夜袭 / 存档 / 结局），DOM 依赖改 hooks 注入 | 全文 | `tests/test-engine-parity.mjs` 5 项全绿 |
+| `src/ui/GameCanvasUI.js` | Canvas 完整玩法 UI：HUD、阶段舞台、事件选项、夜袭、地图、日志、帮助、结局与快捷补给；全文字自动换行 + 内容区/弹窗滚动 | 全文 | 全阶段渲染无异常，按钮无溢出 |
+| `src/game/PlayMode.js` | 引擎与 `Game` 主循环衔接：存档续玩、命中分派、拖动/滚轮滚动、toast 与结局弹窗 | 全文 | `tests/test-gameplay.mjs` 全绿 |
+| `src/system/TouchInput.js` | `wx.onTouchStart/Move/End` + `wx.onMouseDown/wx.onWheel` 双通道，拖拽不误触，60ms 同坐标去重 | 全文 | PC 端点击与拖动兜底通过 |
 | `src/ui/ExtraVectors.js` | 差异 D2：Loading 滤水塔蒸汽矢量代码补 | 全文 | `img:horizon` 锚定，不改设计稿 |
-| `src/game/Game.js` | 主循环改 spec 驱动；合规降级占位与 {overlay} 接入；`handleTap` 传命中白名单 | 全文 | 47/47 测试通过 |
-| `preview/index.html` | 浏览器预览接入场景切换、营地玩法说明与点击命中调试 | 全文 | 可直接本地打开对照 |
-| `docs/ui/Phase4-阻塞验收走查表.md` | 代码侧自检 47/47；真机矩阵与微信 PC 对照列待执行 | 全文 | 阻塞项未冒充通过 |
-| `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` / `test-gameplay.mjs` | Phase 2/3/玩法守护测试 17 项 | 全文 | 全绿 |
+| `src/game/Game.js` | 主循环改 spec 驱动 + 完整玩法分支；合规降级占位与 {overlay} 接入；`handleTap` 传命中白名单 | 全文 | 57/57 测试通过 |
+| `preview/index.html` | 浏览器预览接入起始三界面、完整玩法按钮、拖动/滚轮滚动与命中调试 | 全文 | 可直接本地打开对照 |
+| `docs/ui/Phase4-阻塞验收走查表.md` | 代码侧自检 57/57；真机矩阵与微信 PC 对照列待执行 | 全文 | 阻塞项未冒充通过 |
+| `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` / `test-gameplay.mjs` / `test-text-layout.mjs` / `test-engine-parity.mjs` | Phase 2/3、文字换行、引擎对标与玩法守护测试 | 全文 | 全量 57/57 全绿 |
 
 ## 4. 签字栏
 

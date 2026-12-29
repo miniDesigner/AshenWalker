@@ -1,6 +1,7 @@
 // Phase 3 · spec 驱动渲染与命中同源（§6.2 ~ §6.4）
 // 几何 / 素材 / 文案来自 ui-spec；动态数值、交互态、进度由运行时 override 注入
 import { CONTRACT, computeAdapt, nodeRect, coordDomainOf } from './Adapt.js';
+import { fontString, layoutText, drawTextLayout } from './TextLayout.js';
 
 export const CANONICAL_FONT_FAMILY = 'SourceHanSansSC';
 export const DEFAULT_STROKE_DESIGN_PX = 2;
@@ -191,19 +192,25 @@ export class SpecRenderer {
         }
       }
 
-      // 文字
+      // 文字：按节点宽度自动换行（需求 1），支持 \n 与垂直对齐
       if (node.content !== undefined && node.fontSize !== undefined) {
         const fontPx = node.fontSize * scale;
         const weight = node.fontName && node.fontName.style === 'Bold' ? 'bold' : 'normal';
-        ctx.font = `${weight} ${fontPx}px ${CANONICAL_FONT_FAMILY}`;
+        const font = fontString(fontPx, CANONICAL_FONT_FAMILY, weight);
         ctx.fillStyle = node.fillHex
           ? hexToRgba(node.fillHex, node.fillOpacity === undefined ? 1 : node.fillOpacity)
           : '#f0e6d2';
-        ctx.textBaseline = 'top';
         const align = node.textAlignHorizontal || 'LEFT';
-        if (align === 'CENTER') { ctx.textAlign = 'center'; ctx.fillText(node.content, rect.x + rect.w / 2, rect.y); }
-        else if (align === 'RIGHT') { ctx.textAlign = 'right'; ctx.fillText(node.content, rect.x + rect.w, rect.y); }
-        else { ctx.textAlign = 'left'; ctx.fillText(node.content, rect.x, rect.y); }
+        const va = node.textAlignVertical === 'CENTER' ? 'middle'
+          : node.textAlignVertical === 'BOTTOM' ? 'bottom' : 'top';
+        const lh = fontPx * 1.42;
+        const maxLines = rect.h > lh * 0.5 ? Math.max(1, Math.floor(rect.h / lh)) : 0;
+        const layout = layoutText(ctx, node.content, {
+          x: rect.x, y: rect.y, maxWidth: rect.w, font, lineHeight: lh,
+          align: align === 'CENTER' ? 'center' : align === 'RIGHT' ? 'right' : 'left',
+          verticalAlign: va, maxLines
+        });
+        drawTextLayout(ctx, layout);
       }
       ctx.restore();
     }

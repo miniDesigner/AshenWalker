@@ -7,6 +7,7 @@ import { defaultState, overridesFor, applyHitToState, INTERACTIVE_BINDINGS } fro
 import { drawLoadingSteam } from '../ui/ExtraVectors.js';
 import { HEALTH_ADVICE_TEXT, ageIconLayout, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
 import { normalizeSafeArea } from '../system/SafeArea.js';
+import { initPlayMode, enterPlay, renderPlay, handlePlayTap, handlePlayDrag, hasSavedRun } from './PlayMode.js';
 
 export class Game {
   constructor(opts) {
@@ -30,6 +31,7 @@ export class Game {
     this.images = {};
     this.ageIconImage = null;
     this._ageIconHash = null;
+    initPlayMode(this);
   }
 
   start() {
@@ -118,14 +120,31 @@ export class Game {
   }
 
   handleTap(x, y) {
+    if (this.play) return handlePlayTap(this, x, y);
     const hit = this.renderer.hitTest(this.entries, x, y, {
       interactiveOnly: true,
       interactiveNames: INTERACTIVE_BINDINGS,
       overlay: this.state.overlay
     });
-    if (hit && applyHitToState(this.state, hit)) this.render();
+    if (hit && applyHitToState(this.state, hit)) {
+      // 起始三界面 → 完整玩法模式衔接
+      if (this.state.scene === 'camp' && this.state.briefingSeen) {
+        enterPlay(this, this.state.selectedOrigin);
+      } else if (this.state.scene === 'start' && hit.node.name === 'bind:startBtn' && this.uiState) {
+        // 有存档时提供直接续玩入口（无存档仍走出身选择）
+        if (hasSavedRun() && this.state.scene === 'origin') enterPlay(this, null);
+      }
+      this.render();
+    }
     return hit;
   }
+
+  handleDrag(dy) {
+    if (this.play) return handlePlayDrag(this, dy);
+    return false;
+  }
+
+  enterPlay(originKey = null) { return enterPlay(this, originKey); }
 
   step() {
     this.tick += 1;
@@ -133,6 +152,7 @@ export class Game {
   }
 
   render() {
+    if (this.play) return renderPlay(this);
     const ctx = this.ctx;
     const w = this.screenWidth;
     const h = this.screenHeight;
