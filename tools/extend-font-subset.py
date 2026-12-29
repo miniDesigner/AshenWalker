@@ -47,13 +47,16 @@ def main():
     ap.add_argument("--ttf", required=True, help="现有主包 fonts/title.ttf")
     ap.add_argument("--out", required=True, help="补全后的 TTF 输出路径")
     ap.add_argument("--root", default=".", help="项目根目录，用于扫描文案字符")
+    ap.add_argument("--chars", default="", help="额外必须覆盖的文案字符（如公共合规固定文案）")
+    ap.add_argument("--no-scan", action="store_true", help="不扫描项目目录，仅使用 --chars")
     args = ap.parse_args()
     root = pathlib.Path(args.root)
 
     otf = TTFont(args.otf)
     ttf = TTFont(args.ttf)
     otf_cmap, ttf_cmap = unicode_cmap(otf), unicode_cmap(ttf)
-    used = {ord(c) for c in used_chars(root)}
+    used = set() if args.no_scan else {ord(c) for c in used_chars(root)}
+    used |= {ord(c) for c in args.chars if ("\u4e00" <= c <= "\u9fff") or c in PUNCT}
     missing = sorted(cp for cp in used if cp not in ttf_cmap)
     unavailable = sorted(cp for cp in missing if cp not in otf_cmap)
     if unavailable:
