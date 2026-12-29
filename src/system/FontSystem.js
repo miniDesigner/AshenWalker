@@ -4,6 +4,20 @@ export const CANONICAL_FONT_FAMILY = 'SourceHanSansSC';
 export const FONT_PATH = 'assets/fonts/title.ttf';
 export const FONT_DEBUG = false; // 提审安全默认，排查时临时改 true 并重新上传代码包
 
+/** 字体路径单一真相源 */
+export const FONT_ASSETS = Object.freeze({
+  title: 'assets/fonts/title.ttf',
+  number: 'assets/fonts/number.ttf'
+});
+
+/**
+ * 实际随包提供的字体 key 白名单。
+ * 当前项目未随包任何自定义 TTF，保持空数组：wx.loadFont 对缺失文件会抛
+ * SystemError(gameSDKScriptError) ENOENT，即使 try/catch 也无法阻止 SDK 报错。
+ * 后续放入同名 TTF 并统一 nameID 族名后，在此登记 key 即可启用别名层。
+ */
+export const ENABLED_FONT_KEYS = Object.freeze([]);
+
 /**
  * 环境判定顺序（严格按此顺序）：
  * 1. 浏览器预览 shim（wx.__tkBrowser === true）→ browser
@@ -76,12 +90,17 @@ export class FontSystem {
     return info;
   }
 
-  /** 加载字体；失败静默降级，不改布局/命中几何 */
+  /** 加载字体；仅加载随包声明的字体，缺失资源静默降级系统字体，不改布局/命中几何 */
   async load(wx, win) {
     this.env = detectEnv(wx, win);
-    if (this.env === 'node') return this.stats();
     for (const key of ['title', 'number']) {
-      const path = `assets/fonts/${key}.ttf`;
+      const path = FONT_ASSETS[key];
+      if (!ENABLED_FONT_KEYS.includes(key)) {
+        this._families[key] = '';
+        this._diagnostics[key] = { env: this.env, path, family: '', ok: false, note: 'font asset not shipped' };
+        continue;
+      }
+      if (this.env === 'node') continue;
       try {
         if (this.env === 'wx') {
           const family = wx.loadFont(path);
