@@ -28,6 +28,7 @@ export function defaultState() {
       '出闸时间：烬历二百年，第七号排水闸。回城许可：无。东岸窗口：第七夜。'
     ],
     selectedOrigin: null,
+    originHint: '',
     originIds: ['scavenger', 'deserter', 'doctor']
   };
 }
@@ -52,10 +53,19 @@ export function overridesFor(state) {
     for (const id of state.originIds) {
       const selected = state.selectedOrigin === id;
       o[`bind:origin${id[0].toUpperCase()}${id.slice(1)}`] = {
-        strokeOpacity: selected ? 1 : 0.5,
-        fillOpacity: selected ? 0.95 : 0.82
+        strokeOpacity: selected ? 1 : 0.22,
+        textStroke: selected ? '#f2b85c' : '#5a4830',
+        strokeWidth: selected ? 8 : 2,
+        fillHex: selected ? '#2b2116' : '#141718',
+        fillOpacity: selected ? 1 : 0.9
       };
     }
+    o['bind:originConfirmBtn'] = {
+      fillHex: state.selectedOrigin ? '#c7823b' : '#5c4a36',
+      fillOpacity: state.selectedOrigin ? 1 : 0.65
+    };
+    o['6:1;4:55'] = { content: state.selectedOrigin ? '确认选择 · 进入灰峡' : '请先选择一段过去' };
+    if (state.originHint) o['txt:originDesc'] = { content: state.originHint };
   }
   if (state.scene === 'camp') {
     const r = state.resources;
@@ -87,9 +97,22 @@ export function applyHitToState(state, hit) {
     state.scene = 'origin';
     return true;
   }
-  if (state.scene === 'origin' && name.startsWith('bind:origin')) {
-    state.selectedOrigin = name.slice('bind:origin'.length).toLowerCase();
-    return true;
+  if (state.scene === 'origin') {
+    // 确认按钮必须先于 bind:origin* 判定，避免被出身卡前缀吞掉
+    if (name === 'bind:originConfirmBtn' || name === 'txt:buttonLabel') {
+      if (!state.selectedOrigin) {
+        state.originHint = '请先选择一段过去，再点击「确认选择」。';
+        return true;
+      }
+      state.originHint = '';
+      state.scene = 'camp';
+      return true;
+    }
+    if (name.startsWith('bind:origin')) {
+      state.selectedOrigin = name.slice('bind:origin'.length).toLowerCase();
+      state.originHint = '';
+      return true;
+    }
   }
   if (state.scene === 'camp') {
     if (name === 'bind:navSettings') { state.overlay = 'settings'; return true; }

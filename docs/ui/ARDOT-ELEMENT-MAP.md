@@ -22,10 +22,11 @@
 | 10 | loading | `img:cadpa8` | `ComplianceSystem.js:AGE_ICON_PATH` + `ageIconLayout` | 官方 8+ 原件 | `4:24 img:cadpa8 FRAME` | 72/72/150/186, MIN/MIN | content / full | hash `257e79bc...`；150≥129 下限 | 一致（R-IMG 已走完） | 已确认 |
 | 11 | loading | `healthAdvice` + 4 行 | `ComplianceSystem.js:HEALTH_ADVICE_LINES` / `drawHealthAdvice` | 全文常驻 | `4:25` + `4:26..4:29` | 48/2397/1194/364, STRETCH/MAX | content / full | 健康游戏忠告全文 | 一致 | 已确认 |
 | 12 | loading | 适配/过滤 | `src/ui/Adapt.js` | `guide:*`、`group:safeArea` 不进 spec | `4:30 group:safeArea` + 3 guide | 0/0/1290/2796 | 标注层 | 安全区 59pt | 一致 | 已确认 |
-| 13 | start | 场景与文案 | `SpecRenderer.collect('start')` | spec 驱动全量绘制 | `4:35` + `4:36..4:58` | 见 `ui-spec.json` | content / full | 灰烬行者 / 世界观引言 / 8+ 图标(hash 同上) | 已接入 | 已确认 |
+| 13 | start | 场景与文案 | `SpecRenderer.collect('start')` | spec 驱动全量绘制 | `4:35` + `4:36..4:57` | 见 `ui-spec.json` | content / full | 灰烬行者 / 世界观引言（原 4:58 8+ 已移除，见 D6） | 已接入 | 已确认 |
 | 14 | start | `bind:startBtn` | `SpecRenderer` + `RuntimeState.applyHitToState` | 开始求生按钮，点击进 origin | `4:56 INSTANCE` ← `4:54 C_PrimaryButton` | 265/2120/760/150 | content | 开始求生 | 已接入（运行态标签+命中） | 已确认 |
 | 15 | start | `overlay:briefing` | `SpecRenderer.collect(..., {overlay})` | 生存简报弹窗，scrim 消耗点击 | `4:59`（`scrim:modal` + `panel:briefing`） | 1450/0/1290/2796, `fills:[]` | overlay | 三条生存简报 | 已接入 | 已确认 |
-| 16 | origin | 出身卡 3 张 | `SpecRenderer` + `RuntimeState` | 拾荒客/逃兵/赤脚医生，选中态描边注入 | `4:84`, `4:85`, `4:86 INSTANCE` ← `4:78 C_OriginCard` | 90/720、1220、1720, 1110/460 | content | componentProperties 5 项绑定（FLATTEN 展开） | 已接入 | 已确认 |
+| 16 | origin | 出身卡 3 张 | `SpecRenderer` + `RuntimeState` | 拾荒客/逃兵/赤脚医生，选中态金色粗描边 + 底色提亮 | `4:84`, `4:85`, `4:86 INSTANCE` ← `4:78 C_OriginCard` | 90/720、1220、1720, 1110/460 | content | componentProperties 5 项绑定（FLATTEN 展开） | 已接入（强选中态） | 已确认 |
+| 16b | origin | `bind:originConfirmBtn` | `SpecRenderer` + `RuntimeState.applyHitToState` | 确认选择按钮：未选提示，选中后进入 camp | `6:1 INSTANCE` + `6:1;4:55` ← `4:54 C_PrimaryButton` | 265/2380/760/150, CENTER/MIN | content | 「确认选择」/「请先选择一段过去」/「确认选择 · 进入灰峡」 | 已接入（D5 闭环） | 已确认 |
 | 17 | camp | `frame:statusBar` + 绑定 | `RuntimeState.overridesFor` | 昼夜/AP/生命/资源运行态注入 | `4:94` + `4:95..4:98` | 0/177/1290/220, STRETCH/MIN | content | 第 01 日 · 白昼 / 行动点 3/3 | 已接入（运行态） | 已确认 |
 | 18 | camp | `frame:campScene` | `SpecRenderer` + `RuntimeState` | 营地火堆/围墙/设施 | `4:99` + `4:100..4:113` | 0/425/1290/1020, STRETCH/MIN | content | 围墙 0/4 段 · 设施未建 | 已接入（运行态） | 已确认 |
 | 19 | camp | `frame:logPanel` | `RuntimeState.overridesFor` | ROVER-7 行动日志（运行时追加） | `4:114` + `4:115..4:119` | 40/1470/1210/840, STRETCH/MIN | content | 开局 3 条 + 出闸记录 | 已接入（运行态） | 已确认 |
@@ -40,7 +41,8 @@
 | D2 | Loading 设计稿地平线含滤水塔蒸汽，代码直绘仅中继塔 + 火堆 | **改代码**：Phase 3 接入时代码补蒸汽矢量，不改设计稿 | AI | 2026-12-29 |
 | D3 | ICP 服务备案号未下证 | **无需处理（占位）**：下证后同步 `IcpFiling.js` + `4:22` + 本表，禁止复用旧项目备案号 | PM | 2026-12-29 |
 | D4 | 营地底部导航初版 y=2203 导致底部 177px 空带 | **改稿已闭环**：navBar 改为 y=2380、h=416 贴内容画布底 2796；logPanel 增高至 840 | AI | 2026-12-29 |
-| D5 | `screen:origin` 底部暂无确认按钮 | **后续 Demo 阶段补**：与真实代码入口同步新增，避免幽灵按钮 | AI | 2026-12-29 |
+| D5 | `screen:origin` 底部暂无确认按钮，且出身卡选中态视觉过弱 | **改稿 + 改代码已闭环**：Ardot 在 `4:74` 补 `6:1 bind:originConfirmBtn`（复用 `C_PrimaryButton` 4:54，x=265/y=2380/760×150，CENTER/MIN，标题 `6:1;4:55`「确认选择」）；代码强化选中态（金色粗描边 + 底色提亮 + 未选中压暗），未选时点确认给提示，选中后确认进入 `camp` | AI | 2026-12-29 |
+| D6 | `screen:start` 原 `4:58 img:cadpa8` 在 Ardot 侧已不存在 | **无需处理**：符合 B-1「适龄提示只在 Loading 页体现」，Loading 页 `4:24 img:cadpa8` 常驻；spec 节点数由 129 变为 130（+2 确认按钮子树，-1 start 8+） | AI | 2026-12-29 |
 
 ## 3. 反代码执行结果
 
@@ -48,16 +50,16 @@
 
 | 改动文件 | 改动内容 | 对应行号 | 验证结果 |
 |----------|----------|----------|----------|
-| `tools/ardot-sync/export-ui-spec.mjs` | 合并全画布几何快照与约束快照，过滤 `guide:*` / `group:safeArea` / `C_*` 子树，导出 129 节点 | 全文 | 155→129（过滤 26），`FLATTEN=1` 通过 |
-| `tools/ardot-sync/snapshot/full-canvas.jsonl` / `constraints-canvas.jsonl` | 唯一设计文件 `763212787921132` 全画布深读快照（13 根 / 155 节点） | — | 两份快照 id 集合一致 |
+| `tools/ardot-sync/export-ui-spec.mjs` | 合并全画布几何快照与约束快照，过滤 `guide:*` / `group:safeArea` / `C_*` 子树，导出 130 节点 | 全文 | 156→130（过滤 26），`FLATTEN=1` 通过 |
+| `tools/ardot-sync/snapshot/full-canvas.jsonl` / `constraints-canvas.jsonl` | 唯一设计文件 `763212787921132` 全画布深读快照（13 根 / 156 节点） | — | 两份快照 id 集合一致 |
 | `src/ui/spec/ui-spec.json` / `ui-spec.js` | 同源 spec 数据，含 4 screens + 2 overlays + bindings + frames | — | 序列化深比较一致 |
 | `src/ui/SpecRenderer.js` | `collect` / `hitTest` / `draw` 同源；满宽 STRETCH 贴物理屏宽覆盖组件子层；静态图 alpha=opacity×imageOpacity | 全文 | 非基准屏宽断言通过 |
 | `src/ui/RuntimeState.js` | 运行态注入优先级（运行时 > 静态占位）与命中转状态 | 全文 | 动态 AP / 资源 / 进度断言通过 |
 | `src/ui/ExtraVectors.js` | 差异 D2：Loading 滤水塔蒸汽矢量代码补 | 全文 | `img:horizon` 锚定，不改设计稿 |
-| `src/game/Game.js` | 主循环改 spec 驱动；合规降级占位与 {overlay} 接入 | 全文 | 26/26 测试通过 |
+| `src/game/Game.js` | 主循环改 spec 驱动；合规降级占位与 {overlay} 接入 | 全文 | 42/42 测试通过 |
 | `preview/index.html` | 浏览器预览接入场景切换与点击命中调试 | 全文 | 可直接本地打开对照 |
-| `docs/ui/Phase4-阻塞验收走查表.md` | 代码侧自检 26/26；真机矩阵与微信 PC 对照列待执行 | 全文 | 阻塞项未冒充通过 |
-| `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` | Phase 2/3 守护测试 10 项 | 全文 | 全绿 |
+| `docs/ui/Phase4-阻塞验收走查表.md` | 代码侧自检 42/42；真机矩阵与微信 PC 对照列待执行 | 全文 | 阻塞项未冒充通过 |
+| `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` | Phase 2/3 守护测试 12 项 | 全文 | 全绿 |
 
 ## 4. 签字栏
 

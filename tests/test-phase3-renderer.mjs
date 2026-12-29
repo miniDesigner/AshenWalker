@@ -134,3 +134,37 @@ test('Phase 3 TEXT 节点 fillHex 仅作文字色，不绘制背景矩形条', (
   assert.equal(ctx.calls.fills.length, 0, 'TEXT 不得画实心背景矩形');
   assert.equal(ctx.calls.texts.length, 1, 'TEXT 必须以 fillText 绘制');
 });
+
+test('Phase 3 出身选择：选中高亮可见，确认按钮进入营地', () => {
+  const adapt = computeAdapt(375, 812, 44, 0);
+  const state = defaultState();
+  state.scene = 'origin';
+  const card = renderer.collect('origin', adapt).find(e => e.node.name === 'bind:originScavenger');
+  const selected = renderer.hitTest(renderer.collect('origin', adapt), card.rect.x + 5, card.rect.y + 5, { interactiveOnly: true });
+  assert.equal(selected.node.name, 'bind:originScavenger');
+  assert.equal(applyHitToState(state, selected), true);
+  assert.equal(state.selectedOrigin, 'scavenger');
+
+  const overrides = overridesFor(state);
+  assert.equal(overrides['bind:originScavenger'].strokeWidth, 8);
+  assert.equal(overrides['bind:originDeserter'].strokeWidth, 2);
+  assert.match(overrides['6:1;4:55'].content, /确认选择/);
+
+  const confirm = renderer.collect('origin', adapt, overrides)
+    .find(e => e.node.name === 'bind:originConfirmBtn');
+  const hitConfirm = renderer.hitTest(renderer.collect('origin', adapt, overrides),
+    confirm.rect.x + confirm.rect.w / 2, confirm.rect.y + confirm.rect.h / 2, { interactiveOnly: true });
+  assert.equal(hitConfirm.node.name, 'bind:originConfirmBtn');
+  assert.equal(applyHitToState(state, hitConfirm), true);
+  assert.equal(state.scene, 'camp');
+});
+
+test('Phase 3 未选出身时点击确认按钮给出提示，不进入营地', () => {
+  const state = defaultState();
+  state.scene = 'origin';
+  const hit = { node: { name: 'bind:originConfirmBtn' } };
+  assert.equal(applyHitToState(state, hit), true);
+  assert.equal(state.scene, 'origin');
+  assert.match(state.originHint, /请先选择/);
+  assert.match(overridesFor(state)['txt:originDesc'].content, /请先选择/);
+});

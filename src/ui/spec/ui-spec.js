@@ -14,7 +14,7 @@ export const UI_SPEC = {
     "SOURCE": "connector",
     "flatten": 1,
     "generatedAt": "2026-12-29",
-    "nodeCount": 129,
+    "nodeCount": 130,
     "excludedCount": 26,
     "filterList": [
       "guide:",
@@ -1411,42 +1411,6 @@ export const UI_SPEC = {
         },
         "textAlignHorizontal": "CENTER",
         "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:58",
-        "name": "img:cadpa8",
-        "type": "FRAME",
-        "parentId": "4:35",
-        "screen": "screen:start",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 72,
-        "y": 72,
-        "w": 150,
-        "h": 186,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "clipsContent": true,
-        "layout": "none",
-        "imageHash": "257e79bc657bccc166504123117b9d5d9303de02",
-        "imageFit": "FILL",
-        "imageOpacity": 1,
-        "imageTransform": [
-          [
-            1,
-            0,
-            0
-          ],
-          [
-            0,
-            1,
-            0
-          ]
-        ]
       }
     ],
     "origin": [
@@ -2181,6 +2145,62 @@ export const UI_SPEC = {
           "unit": "AUTO"
         },
         "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "6:1",
+        "name": "bind:originConfirmBtn",
+        "type": "INSTANCE",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 265,
+        "y": 2380,
+        "w": 760,
+        "h": 150,
+        "constraints": {
+          "h": "CENTER",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "cornerRadius": 8,
+        "layout": "none",
+        "fillHex": "#c7823b",
+        "fillOpacity": 1,
+        "mainComponentId": "4:54"
+      },
+      {
+        "id": "6:1;4:55",
+        "name": "txt:buttonLabel",
+        "type": "TEXT",
+        "parentId": "6:1",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 0,
+        "y": 42,
+        "w": 760,
+        "h": 64,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#18130e",
+        "fillOpacity": 1,
+        "content": "确认选择",
+        "fontSize": 44,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "CENTER",
         "textAlignVertical": "TOP"
       }
     ],
@@ -3764,6 +3784,11 @@ export const UI_SPEC = {
     },
     "bind:originDoctor": {
       "id": "4:86",
+      "screen": "screen:origin",
+      "type": "INSTANCE"
+    },
+    "bind:originConfirmBtn": {
+      "id": "6:1",
       "screen": "screen:origin",
       "type": "INSTANCE"
     },

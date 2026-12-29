@@ -7,16 +7,16 @@
 
 | 检查项 | 结果 | 证据 |
 |---|---|---|
-| 唯一设计文件 `763212787921132` 与 FLATTEN=1 | ✅ | `FLATTEN=1 node tools/ardot-sync/export-ui-spec.mjs` → 129 节点 / 过滤 26 节点 |
+| 唯一设计文件 `763212787921132` 与 FLATTEN=1 | ✅ | `FLATTEN=1 node tools/ardot-sync/export-ui-spec.mjs` → 130 节点 / 过滤 26 节点 |
 | spec JSON 与运行时 JS 同源 | ✅ | 序列化深比较通过（`tests/test-phase2-spec.mjs`） |
-| 四界面 + 两弹窗 collect 完整 | ✅ | 129 节点全部有限 rect，overlay 与主屏无重复 id |
+| 四界面 + 两弹窗 collect 完整 | ✅ | 130 节点全部有限 rect，overlay 与主屏无重复 id |
 | 非基准屏宽：满宽 STRETCH 贴物理屏宽 | ✅ | `W=360,H=780,top=47,bottom=34` 断言 `bg:campSky.x=0, w=360` |
 | 居中 / 右固定 / 底部 MAX 锚定 | ✅ | `txt:gameTitle` 居中；`frame:navBar` 底 = `H-bottom` |
 | 静态图 alpha = opacity × imageOpacity | ✅ | `0.8 × 0.5 = 0.4` 断言通过 |
 | 运行态注入优先于静态占位 | ✅ | `bind:ap` / `bind:resourceBar` / `txt:progressPct` / `frame:progressBarFill` |
 | 命中同源与弹窗遮罩不穿透 | ✅ | `hitTest` 与渲染共用 `collect`；`scrimConsumed=true` |
 | B-0~B-3 预埋守护 | ✅ | 16 项原有测试全绿 |
-| 合计 | **26/26 通过** | `node --test "tests/test-*.mjs"` |
+| 合计 | **42/42 通过** | `node --test "tests/test-*.mjs"` |
 
 ## 2. 真机矩阵（待人工执行，阻塞项）
 
@@ -48,5 +48,5 @@
 ## 4. 已知待闭环前置项
 
 - D2 Loading 滤水塔蒸汽矢量已由代码补（`src/ui/ExtraVectors.js`），待真机对照确认形态。
-- D5 `screen:origin` 底部确认按钮留待 Demo 阶段补，与真实代码入口同步新增。
+- D5 `screen:origin` 底部确认按钮与选中态高亮已闭环（Ardot `6:1` + 代码运行态注入），待真机矩阵对照确认视觉。
 - ICP 服务备案号、微信云环境 ID、AppID 均为 `【待填】`，下证/开通后回填并同步 spec 与 Ardot。

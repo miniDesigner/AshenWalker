@@ -212,7 +212,7 @@ function main() {
     if (name.startsWith('frame:')) frames[name] = { id, screen: topName, type: mapped.type };
   }
 
-  assert.equal(nodes.length, 129, `spec 节点数应为 129，实际 ${nodes.length}`);
+  assert.equal(nodes.length, 130, `spec 节点数应为 130，实际 ${nodes.length}`);
   assert.equal(excludedCount, 26, `过滤节点数应为 26（4 group + 12 guide + 10 母版子树），实际 ${excludedCount}`);
   assert.equal(excludedIds.size, excludedCount, '存在未归属的排除节点');
   assert.deepEqual(Object.keys(screens).sort(), ['camp', 'loading', 'origin', 'start']);

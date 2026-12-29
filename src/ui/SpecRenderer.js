@@ -170,7 +170,7 @@ export class SpecRenderer {
       // 描边（TEXT 节点的 textStroke 属文字样式，非容器描边）
       if (node.textStroke && node.type !== 'TEXT') {
         ctx.strokeStyle = hexToRgba(node.textStroke, node.strokeOpacity === undefined ? 1 : node.strokeOpacity);
-        ctx.lineWidth = DEFAULT_STROKE_DESIGN_PX * scale;
+        ctx.lineWidth = (node.strokeWidth === undefined ? DEFAULT_STROKE_DESIGN_PX : node.strokeWidth) * scale;
         if (rect.h <= 0.01) {
           ctx.beginPath();
           ctx.moveTo(rect.x, rect.y);
