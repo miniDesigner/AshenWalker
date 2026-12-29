@@ -4,6 +4,7 @@ import { createRenderContext } from './src/system/RenderDpr.js';
 import { FontSystem, FONT_DEBUG } from './src/system/FontSystem.js';
 import { CloudClient } from './src/net/CloudClient.js';
 import { windowInfoToSafeInsets } from './src/system/SafeArea.js';
+import { bindTouchInput } from './src/system/TouchInput.js';
 import { Game } from './src/game/Game.js';
 
 export const AUTO_DEBUG = false; // 提审前必须为 false；切换后重新上传代码包才生效
@@ -26,4 +27,5 @@ if (canvas && wx) {
     safeArea, renderDpr, fontSystem, cloudClient, autoDebug: AUTO_DEBUG, fontDebug: FONT_DEBUG });
   game.start();
   game.startBootLoop(); // 冷启动 Loading 进度、蒸汽动画，完成后自动进入 start 界面
+  bindTouchInput(wx, (x, y) => game.handleTap(x, y));
 }
