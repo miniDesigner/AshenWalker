@@ -216,8 +216,15 @@ export class SpecRenderer {
   _fillShape(ctx, node, rect, scale) {
     if (rect.w <= 0 || rect.h <= 0) return;
     if (node.type === 'ELLIPSE') {
+      // 优先 ellipse，缺失时降级 arc / rect，兼容不同 Canvas 2D 实现
       ctx.beginPath();
-      ctx.ellipse(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w / 2, rect.h / 2, 0, 0, Math.PI * 2);
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w / 2, rect.h / 2, 0, 0, Math.PI * 2);
+      } else if (typeof ctx.arc === 'function') {
+        ctx.arc(rect.x + rect.w / 2, rect.y + rect.h / 2, Math.min(rect.w, rect.h) / 2, 0, Math.PI * 2);
+      } else {
+        ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      }
       ctx.fill();
     } else if (node.cornerRadius) {
       this._roundedPath(ctx, rect, node.cornerRadius * scale);

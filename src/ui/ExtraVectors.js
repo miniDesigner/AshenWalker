@@ -19,7 +19,11 @@ export function drawLoadingSteam(ctx, horizonRect, adapt, tick = 0) {
     const alpha = 0.22 * (1 - phase);
     ctx.fillStyle = `rgba(214, 196, 168, ${alpha.toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(cx + drift, top - rise, r * 1.3, r * 0.72, 0, 0, Math.PI * 2);
+    if (typeof ctx.ellipse === 'function') {
+      ctx.ellipse(cx + drift, top - rise, r * 1.3, r * 0.72, 0, 0, Math.PI * 2);
+    } else if (typeof ctx.arc === 'function') {
+      ctx.arc(cx + drift, top - rise, r, 0, Math.PI * 2);
+    }
     ctx.fill();
   }
   ctx.restore();

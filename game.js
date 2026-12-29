@@ -3,6 +3,7 @@
 import { createRenderContext } from './src/system/RenderDpr.js';
 import { FontSystem, FONT_DEBUG } from './src/system/FontSystem.js';
 import { CloudClient } from './src/net/CloudClient.js';
+import { windowInfoToSafeInsets } from './src/system/SafeArea.js';
 import { Game } from './src/game/Game.js';
 
 export const AUTO_DEBUG = false; // 提审前必须为 false；切换后重新上传代码包才生效
@@ -19,7 +20,9 @@ if (canvas && wx) {
   fontSystem.installAlias(ctx); // ctx.font 写入别名层，一处接入全局生效
   fontSystem.load(wx, globalThis.window);
   const cloudClient = new CloudClient(wx);
+  // 微信 safeArea 为绝对坐标，必须归一化为 inset 高度后再进入适配层
+  const safeArea = windowInfoToSafeInsets(win);
   const game = new Game({ ctx, canvas, screenWidth: win.screenWidth, screenHeight: win.screenHeight,
-    safeArea: win.safeArea, renderDpr, fontSystem, cloudClient, autoDebug: AUTO_DEBUG, fontDebug: FONT_DEBUG });
+    safeArea, renderDpr, fontSystem, cloudClient, autoDebug: AUTO_DEBUG, fontDebug: FONT_DEBUG });
   game.start();
 }

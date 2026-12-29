@@ -6,6 +6,7 @@ import { UI_SPEC } from '../ui/spec/ui-spec.js';
 import { defaultState, overridesFor, applyHitToState } from '../ui/RuntimeState.js';
 import { drawLoadingSteam } from '../ui/ExtraVectors.js';
 import { HEALTH_ADVICE_TEXT, ageIconLayout, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
+import { normalizeSafeArea } from '../system/SafeArea.js';
 
 export class Game {
   constructor(opts) {
@@ -13,7 +14,7 @@ export class Game {
     this.canvas = opts.canvas;
     this.screenWidth = opts.screenWidth;
     this.screenHeight = opts.screenHeight;
-    this.safeArea = opts.safeArea || { top: 0, bottom: 0 };
+    this.safeArea = normalizeSafeArea(opts.safeArea, this.screenHeight);
     this.renderDpr = opts.renderDpr;
     this.fontSystem = opts.fontSystem;
     this.cloudClient = opts.cloudClient;
@@ -38,19 +39,22 @@ export class Game {
 
   _loadSpecImages() {
     const wx = globalThis.wx;
-    const hashes = new Set();
+    if (!wx && !globalThis.Image) return;
+    // 按节点名建立资源映射：CADPA 8+ 官方原件随包，其余 imageHash 不猜测路径
+    const assetByNodeName = { 'img:cadpa8': AGE_ICON_PATH };
+    const seen = new Set();
     for (const list of [...Object.values(this.spec.screens), ...Object.values(this.spec.overlays)]) {
-      for (const n of list) if (n.imageHash) hashes.add(n.imageHash);
-    }
-    for (const hash of hashes) {
-      if (!wx && !globalThis.Image) break;
-      try {
-        const img = wx && wx.createImage ? wx.createImage() : new globalThis.Image();
-        img.onload = () => { this.images[hash] = img; this.render(); };
-        img.src = AGE_ICON_PATH;
-        this.ageIconImage = img;
-        this._ageIconHash = hash;
-      } catch { /* 图标加载失败不阻断启动，绘制合规降级占位 */ }
+      for (const n of list) {
+        if (!n.imageHash || !assetByNodeName[n.name] || seen.has(n.imageHash)) continue;
+        seen.add(n.imageHash);
+        try {
+          const img = wx && wx.createImage ? wx.createImage() : new globalThis.Image();
+          img.onload = () => { this.images[n.imageHash] = img; this.render(); };
+          img.src = assetByNodeName[n.name];
+          this.ageIconImage = img;
+          this._ageIconHash = n.imageHash;
+        } catch { /* 图标加载失败不阻断启动，绘制合规降级占位 */ }
+      }
     }
   }
 
