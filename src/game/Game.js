@@ -37,6 +37,47 @@ export class Game {
     return this.render();
   }
 
+  /** 冷启动 Loading 进度与蒸汽动画驱动；微信入口与浏览器预览共用 */
+  startBootLoop({ durationMs = 1600, autoAdvance = true } = {}) {
+    this.stopBootLoop();
+    const raf = (globalThis.requestAnimationFrame ||
+      (globalThis.wx && globalThis.wx.requestAnimationFrame) || null);
+    const startAt = Date.now();
+    let rafMode = Boolean(raf);
+    this._bootRaf = rafMode;
+
+    const frame = () => {
+      if (this.state.scene !== 'loading') { this.stopBootLoop(); return; }
+      const elapsed = Date.now() - startAt;
+      this.tick += 1;
+      this.state.loadingProgress = Math.min(1, elapsed / durationMs);
+      this.render();
+      if (elapsed >= durationMs) {
+        this.stopBootLoop();
+        if (autoAdvance) this.enterScene('start');
+        return;
+      }
+      this._bootHandle = rafMode
+        ? raf.call(globalThis.wx || globalThis, frame)
+        : setTimeout(frame, 33);
+    };
+    frame();
+    return this;
+  }
+
+  stopBootLoop() {
+    const handle = this._bootHandle;
+    this._bootHandle = null;
+    if (handle === undefined || handle === null) return;
+    if (this._bootRaf) {
+      const caf = globalThis.cancelAnimationFrame ||
+        (globalThis.wx && globalThis.wx.cancelAnimationFrame);
+      if (caf) caf.call(globalThis.wx || globalThis, handle);
+    } else {
+      clearTimeout(handle);
+    }
+  }
+
   _loadSpecImages() {
     const wx = globalThis.wx;
     if (!wx && !globalThis.Image) return;
@@ -65,6 +106,7 @@ export class Game {
 
   enterScene(scene) {
     if (!this.spec.screens[scene]) throw new Error(`未知界面 ${scene}`);
+    this.stopBootLoop();
     this.state.scene = scene;
     this.state.overlay = null;
     return this.render();

@@ -38,8 +38,7 @@
     const game = new Game({ ctx, canvas, screenWidth: 430, screenHeight: 932, safeArea: { top: 59, bottom: 0 },
       renderDpr, fontSystem, cloudClient: null, autoDebug: false });
     game.start();
-    let p = 0;
-    const timer = setInterval(() => { p += 0.1; game.loadProgress(Math.min(p, 1)); if (p >= 1) clearInterval(timer); }, 120);
+    game.startBootLoop();
 
     canvas.addEventListener('click', e => {
       const r = canvas.getBoundingClientRect();
@@ -49,7 +48,10 @@
       document.getElementById('log').textContent = hit ? `hit: ${hit.node.name}${hit.scrimConsumed ? ' (scrim)' : ''}` : 'hit: none';
     });
     for (const btn of document.querySelectorAll('[data-scene]')) {
-      btn.addEventListener('click', () => { clearInterval(timer); game.enterScene(btn.dataset.scene); });
+      btn.addEventListener('click', () => {
+        game.enterScene(btn.dataset.scene);
+        if (btn.dataset.scene === 'loading') game.startBootLoop();
+      });
     }
     for (const btn of document.querySelectorAll('[data-overlay]')) {
       btn.addEventListener('click', () => game.setOverlay(btn.dataset.overlay));

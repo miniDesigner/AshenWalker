@@ -25,4 +25,5 @@ if (canvas && wx) {
   const game = new Game({ ctx, canvas, screenWidth: win.screenWidth, screenHeight: win.screenHeight,
     safeArea, renderDpr, fontSystem, cloudClient, autoDebug: AUTO_DEBUG, fontDebug: FONT_DEBUG });
   game.start();
+  game.startBootLoop(); // 冷启动 Loading 进度、蒸汽动画，完成后自动进入 start 界面
 }
