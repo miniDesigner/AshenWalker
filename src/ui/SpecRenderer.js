@@ -148,11 +148,11 @@ export class SpecRenderer {
         ctx.clip();
       }
 
-      // 填充：SOLID / GRADIENT_LINEAR
-      if (node.fillHex) {
+      // 填充：SOLID / GRADIENT_LINEAR（TEXT 节点的 fillHex 是文字色，不得当作背景矩形）
+      if (node.fillHex && node.type !== 'TEXT') {
         ctx.fillStyle = hexToRgba(node.fillHex, node.fillOpacity === undefined ? 1 : node.fillOpacity);
         this._fillShape(ctx, node, rect, scale);
-      } else if (node.gradient) {
+      } else if (node.gradient && node.type !== 'TEXT') {
         const ep = gradientEndpoints(node.gradient.transform, rect);
         const g = ctx.createLinearGradient(ep.x0, ep.y0, ep.x1, ep.y1);
         for (const s of node.gradient.stops) {
@@ -167,8 +167,8 @@ export class SpecRenderer {
         ctx.drawImage(images[node.imageHash], rect.x, rect.y, rect.w, rect.h);
       }
 
-      // 描边
-      if (node.textStroke) {
+      // 描边（TEXT 节点的 textStroke 属文字样式，非容器描边）
+      if (node.textStroke && node.type !== 'TEXT') {
         ctx.strokeStyle = hexToRgba(node.textStroke, node.strokeOpacity === undefined ? 1 : node.strokeOpacity);
         ctx.lineWidth = DEFAULT_STROKE_DESIGN_PX * scale;
         if (rect.h <= 0.01) {

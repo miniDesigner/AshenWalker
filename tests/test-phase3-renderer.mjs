@@ -123,3 +123,14 @@ test('Phase 3 Game 接入：合规返回、场景切换与 overlay', () => {
   assert.equal(game.state.overlay, 'briefing');
   assert.ok(ctx.calls.texts.some(c => c.t === '生存简报'));
 });
+
+test('Phase 3 TEXT 节点 fillHex 仅作文字色，不绘制背景矩形条', () => {
+  const spec = structuredClone(UI_SPEC);
+  spec.screens.loading = [spec.screens.loading.find(n => n.type === 'TEXT')];
+  const ctx = mockCtx();
+  const r = new SpecRenderer(spec);
+  const adapt = computeAdapt(430, 932, 59, 0);
+  r.draw(ctx, r.collect('loading', adapt), { adapt });
+  assert.equal(ctx.calls.fills.length, 0, 'TEXT 不得画实心背景矩形');
+  assert.equal(ctx.calls.texts.length, 1, 'TEXT 必须以 fillText 绘制');
+});
