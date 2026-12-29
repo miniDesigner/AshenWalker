@@ -1,22 +1,23 @@
 // 自定义字体跨端加载与 ctx.font 族名别名层（B-0 预埋）
-// 依据：《06-Ardot对接规范》§6.5 / 补充文档《PC工具字体不对修复》
+// 依据：《06-Ardot对接规范》§6.5-5 统一字体文件 / §6.5-6 字体加载失败与缺字诊断
+// 唯一标准字体：tdrive「新项目流程规范文档/title.ttf」→ 主包 fonts/title.ttf
 export const CANONICAL_FONT_FAMILY = 'SourceHanSansSC';
-export const FONT_PATH = 'assets/fonts/title.ttf';
+export const FONT_PATH = 'fonts/title.ttf';
 export const FONT_DEBUG = false; // 提审安全默认，排查时临时改 true 并重新上传代码包
 
-/** 字体路径单一真相源 */
+/** 字体路径单一真相源：title / number 两个加载 key 共用主包同一文件 */
 export const FONT_ASSETS = Object.freeze({
-  title: 'assets/fonts/title.ttf',
-  number: 'assets/fonts/number.ttf'
+  title: 'fonts/title.ttf',
+  number: 'fonts/title.ttf'
 });
 
 /**
- * 实际随包提供的字体 key 白名单。
- * 当前项目未随包任何自定义 TTF，保持空数组：wx.loadFont 对缺失文件会抛
- * SystemError(gameSDKScriptError) ENOENT，即使 try/catch 也无法阻止 SDK 报错。
- * 后续放入同名 TTF 并统一 nameID 族名后，在此登记 key 即可启用别名层。
+ * 随包启用的字体 key 白名单。
+ * 主包 fonts/title.ttf 已就位（SourceHanSansSC Bold，1769 码位 / 2184 字形），
+ * 两个 key 共用该文件；禁止把字体放到 assets/ 分包（微信分包资源隔离会导致 wx.loadFont 404）。
+ * 新增文案如引入子集外字符，须按 §6.5-5 补进子集，不得静默回退系统字体。
  */
-export const ENABLED_FONT_KEYS = Object.freeze([]);
+export const ENABLED_FONT_KEYS = Object.freeze(['title', 'number']);
 
 /**
  * 环境判定顺序（严格按此顺序）：
@@ -90,9 +91,10 @@ export class FontSystem {
     return info;
   }
 
-  /** 加载字体；仅加载随包声明的字体，缺失资源静默降级系统字体，不改布局/命中几何 */
+  /** 加载统一字体；title/number 共用主包同一文件，重复路径只加载一次 */
   async load(wx, win) {
     this.env = detectEnv(wx, win);
+    const loadedByPath = new Map();
     for (const key of ['title', 'number']) {
       const path = FONT_ASSETS[key];
       if (!ENABLED_FONT_KEYS.includes(key)) {
@@ -101,17 +103,27 @@ export class FontSystem {
         continue;
       }
       if (this.env === 'node') continue;
+      if (loadedByPath.has(path)) {
+        const cached = loadedByPath.get(path);
+        this._families[key] = cached.family;
+        this._diagnostics[key] = { ...cached, sharedPath: true };
+        continue;
+      }
       try {
         if (this.env === 'wx') {
           const family = wx.loadFont(path);
-          this._families[key] = family || '';
-          this._diagnostics[key] = { env: 'wx', path, family: family || '', ok: Boolean(family) };
+          const entry = { env: 'wx', path, family: family || '', ok: Boolean(family) };
+          loadedByPath.set(path, entry);
+          this._families[key] = entry.family;
+          this._diagnostics[key] = entry;
         } else {
-          const face = new win.FontFace(key === 'title' ? CANONICAL_FONT_FAMILY : 'AshenNumber', `url(${path})`);
+          const face = new win.FontFace(CANONICAL_FONT_FAMILY, `url(${path})`);
           await face.load();
           win.document.fonts.add(face);
-          this._families[key] = face.family;
-          this._diagnostics[key] = { env: 'browser', path, family: face.family, ok: true };
+          const entry = { env: 'browser', path, family: face.family, ok: true };
+          loadedByPath.set(path, entry);
+          this._families[key] = entry.family;
+          this._diagnostics[key] = entry;
         }
       } catch (err) {
         this._families[key] = '';
