@@ -45,6 +45,7 @@
 | D6 | `screen:start` 原 `4:58 img:cadpa8` 在 Ardot 侧已不存在 | **无需处理**：符合 B-1「适龄提示只在 Loading 页体现」，Loading 页 `4:24 img:cadpa8` 常驻；spec 节点数由 129 变为 130（+2 确认按钮子树，-1 start 8+） | AI | 2026-12-29 |
 | D7 | 出身卡被动/属性文案与 `src/game/engine.js` `ORIGINS` 存在个别措辞与「95 / 100」格式差异 | **改稿已闭环**：`4:84/4:85/4:86` 实例 `Passive#4:5` 与 `4:86` `Stats#4:4` 已改为引擎口径，重导 spec 130 节点同步 | AI | 2026-12-29 |
 | D8 | 完整玩法 Canvas 界面（HUD/舞台/地图/日志/帮助/结局）此前在 Ardot 无对应画板 | **改稿已闭环**：新增第 5 个 Page「完整玩法界面」（`7:1`），含 `screen:play` + 4 个平级 `overlay:*` + `group:safeArea`；代码侧 `PlayMode`/`GameCanvasUI` 保持动态渲染，Ardot 作为视觉与文案基准 | AI | 2026-12-29 |
+| D9 | 微信胶囊遮挡主界面右上角时钟/天气/防御信息；IAA 广告文案未同步至 Ardot | **改稿 + 改代码已闭环**：代码新增 `src/system/CapsuleSafe.js`，以 `wx.getMenuButtonBoundingClientRect()` 计算胶囊超出顶部安全区的增量 + 8pt 留白，统一通过 `Game.contentTop` 下移所有界面（起始三界面 + 玩法 HUD/弹窗），渲染与点击命中同源；Ardot 5 页 `group:safeArea` 新增 `guide:capsuleAvoid` 标注，`7:4` HUD 下移至 y=285、`7:42` 舞台 y=789/h=1683、4 个 overlay 面板 y=180/h=2544（关闭按钮避开胶囊），舞台新增 `bind:actAdEnergy` 与广告分区，结算弹窗新增 `bind:adSupply`、披露文案与 `bind:restartOrigin`；广告入口常驻可点，未接入仅提示无效不发奖 | AI | 2026-12-30 |
 
 ## 3. 反代码执行结果
 
@@ -69,6 +70,8 @@
 | `preview/index.html` | 浏览器预览接入起始三界面、完整玩法按钮、拖动/滚轮滚动与命中调试 | 全文 | 可直接本地打开对照 |
 | `docs/ui/Phase4-阻塞验收走查表.md` | 代码侧自检 57/57；真机矩阵与微信 PC 对照列待执行 | 全文 | 阻塞项未冒充通过 |
 | `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` / `test-gameplay.mjs` / `test-text-layout.mjs` / `test-engine-parity.mjs` | Phase 2/3、文字换行、引擎对标与玩法守护测试 | 全文 | 全量 57/57 全绿 |
+| `src/system/CapsuleSafe.js` + `src/game/Game.js` + `src/game/PlayMode.js` | 胶囊避让统一内容起点 `contentTop`，起始三界面与玩法渲染/命中同源 | 全文 | `tests/test-capsule-safe.mjs` 5 项全绿 |
+| `src/game/engine-iaa.js` + `src/game/PlayMode.js` + `src/ui/GameCanvasUI.js` | 三处激励入口常驻可点，未接入提示无效、不发奖不扣次数；复活/结算流程与 Ardot 文案同步 | 全文 | `tests/test-iaa.mjs` 13 项全绿 |
 
 ## 4. 签字栏
 

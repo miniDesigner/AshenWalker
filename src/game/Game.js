@@ -7,6 +7,7 @@ import { defaultState, overridesFor, applyHitToState, INTERACTIVE_BINDINGS } fro
 import { drawLoadingSteam } from '../ui/ExtraVectors.js';
 import { HEALTH_ADVICE_TEXT, ageIconLayout, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
 import { normalizeSafeArea } from '../system/SafeArea.js';
+import { computeCapsuleExtra, readWxCapsule } from '../system/CapsuleSafe.js';
 import { initPlayMode, enterPlay, renderPlay, handlePlayTap, handlePlayDrag, hasSavedRun } from './PlayMode.js';
 
 export class Game {
@@ -21,7 +22,11 @@ export class Game {
     this.cloudClient = opts.cloudClient;
     this.autoDebug = opts.autoDebug === true;
     this.fontDebug = opts.fontDebug === true;
-    this.adapt = computeAdapt(this.screenWidth, this.screenHeight, this.safeArea.top, this.safeArea.bottom, CONTRACT);
+    // 右上角胶囊避让：所有界面（起始三界面 + 完整玩法）统一以 contentTop 为内容起点
+    this.capsule = opts.capsule === undefined ? readWxCapsule() : opts.capsule;
+    this.capsuleExtra = computeCapsuleExtra(this.capsule, this.safeArea.top);
+    this.contentTop = this.safeArea.top + this.capsuleExtra;
+    this.adapt = computeAdapt(this.screenWidth, this.screenHeight, this.contentTop, this.safeArea.bottom, CONTRACT);
     this.spec = opts.spec || UI_SPEC;
     this.renderer = new SpecRenderer(this.spec);
     this.state = defaultState();

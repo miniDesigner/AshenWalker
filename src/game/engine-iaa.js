@@ -20,7 +20,8 @@ export function isWatchAllowed(st) {
 export function canRevive(st, iaa) {
   if (!st || !st.over || !st.outcome || st.outcome.kind !== 'dead') return false;
   if (!st.ads || st.ads.revivesUsed >= (iaa ? iaa.config.caps.revivePerRun : 1)) return false;
-  return Boolean(iaa && iaa.isAvailable('revive'));
+  // 入口始终开放：未接入真实广告时由广告管理器返回 not_supported，不发奖、不扣次数
+  return true;
 }
 
 export function canEnergyAd(st, iaa) {
@@ -29,14 +30,16 @@ export function canEnergyAd(st, iaa) {
   const caps = iaa ? iaa.config.caps : { energyPerRun: 3 };
   if (ad.energyDay === st.day) return false;
   if ((ad.energyRuns || 0) >= caps.energyPerRun) return false;
-  return Boolean(iaa && iaa.isAvailable('energy'));
+  return true;
 }
 
 export function energyAdStatus(st, iaa) {
   if (!st || st.phase !== 'day' || !st.ui || st.ui.stage.type !== 'camp') return { available: false, text: '' };
   const ad = st.ads || {};
   const caps = iaa ? iaa.config.caps : { energyPerRun: 3 };
-  if (!iaa || !iaa.isAvailable('energy')) return { available: false, text: '暂无可用广告' };
+  if (!iaa || !iaa.isAvailable('energy')) {
+    return { available: true, unconfigured: true, text: '广告暂未接入 · 点击无效，不发放奖励' };
+  }
   if ((ad.energyRuns || 0) >= caps.energyPerRun) {
     return { available: false, text: `本局补给次数已用完（${caps.energyPerRun}/${caps.energyPerRun}）` };
   }
@@ -133,6 +136,7 @@ export const IAA_TEXT = Object.freeze({
   loading: '正在接入补给链路…',
   earlyClose: '补给未送达：未完整观看。次数未扣除。',
   noFill: '暂时没有可用广告。你可以稍后再试，或直接继续游戏。',
+  unconfigured: '广告暂未接入：本次点击无效，不会发放奖励，游戏可正常继续。',
   mockBadge: '演示广告 · 不产生真实收益；上线时使用宿主广告 SDK',
   adDisclosure: '广告由第三方提供；完整观看才会发放奖励，关闭、加载失败或中断不会获得奖励。'
 });

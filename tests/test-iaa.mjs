@@ -378,6 +378,49 @@ test('端到端 Canvas 点击：白昼应急配给按钮可见可点，广告完
   assert.equal(E.getState().ads.energyRuns, 1);
 });
 
+test('无真实广告位时三处激励入口仍可点击，仅提示未接入、不发奖不扣次数', async () => {
+  const game = makeGame();
+  game.iaa = makeIaa(); // 默认 host + REPLACE 占位符，provider=disabled
+  await game.iaa.init();
+  game.enterPlay('scavenger');
+
+  // 白昼营地：应急配给
+  const btn = game.uiState.buttons.find(b => b.act === 'adEnergy');
+  assert.ok(btn && !btn.disabled, '未接入时应急配给按钮应可点击');
+  const { buildStageModel } = await import('../src/ui/GameCanvasUI.js');
+  const modelBtn = buildStageModel(E.getState(), game.uiState).buttons.find(b => b.act === 'adEnergy');
+  assert.match(modelBtn.hint, /暂未接入/);
+  tapAct(game, 'adEnergy');
+  await flush();
+  assert.equal(game.uiState.adLoading, false);
+  assert.equal(E.getState().ap, 3);
+  assert.equal(E.getState().ads.energyRuns, 0);
+  assert.match(game.uiState.toastText, /广告暂未接入/);
+
+  // 死亡复活面板：复活入口可点但无效，仍可放弃进入最终结算
+  E.getState().hp = 0;
+  E.finishGame('dead', '未接入复活测试');
+  assert.equal(game.uiState.modal, 'revive');
+  const reviveBtn = game.uiState.buttons.find(b => b.act === 'adRevive');
+  assert.ok(reviveBtn && !reviveBtn.disabled, '未接入时复活广告按钮应可点击');
+  tapAct(game, 'adRevive');
+  await flush();
+  assert.equal(game.uiState.modal, 'revive');
+  assert.equal(E.getState().over, true);
+  assert.match(game.uiState.toastText, /广告暂未接入/);
+  tapAct(game, 'giveUpRevive');
+  assert.equal(game.uiState.modal, 'end');
+
+  // 最终结算页：启程补给入口可点但无效
+  const supplyBtn = game.uiState.buttons.find(b => b.act === 'adSupply');
+  assert.ok(supplyBtn && !supplyBtn.disabled, '未接入时启程补给按钮应可点击');
+  tapAct(game, 'adSupply');
+  await flush();
+  assert.equal(game.uiState.iaaState.supplyClaimed, false);
+  assert.deepEqual(game.iaa.getProfile().pendingSupply, { food: 0, water: 0 });
+  assert.match(game.uiState.toastText, /广告暂未接入/);
+});
+
 test('匿名埋点与存档降级：事件齐全、无 PII；损坏档案不白屏', async () => {
   const mem = store();
   mem.setItem(AD_PROFILE_KEY, '{broken');

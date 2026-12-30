@@ -41,7 +41,7 @@ export function initPlayMode(game) {
     hideMap: () => { uiState.modal = null; },
     shouldDeferEnd: st => {
       if (st.outcome && st.outcome.kind === 'signal') return false;
-      if ((st.ads && st.ads.revivesUsed >= game.iaa.config.caps.revivePerRun) || !game.iaa.isAvailable('revive')) return false;
+      if (st.ads && st.ads.revivesUsed >= game.iaa.config.caps.revivePerRun) return false;
       uiState.pendingDeathSource = st.ui && st.ui.stage && st.ui.stage.type === 'raid' ? 'raid' : 'other';
       return true;
     },
@@ -58,7 +58,7 @@ export function initPlayMode(game) {
       uiState.scrollY = 0;
       uiState.modalScrollY = 0;
       uiState.iaaState.supplyClaimed = false;
-      uiState.iaaState.canSupply = game.iaa.isAvailable('supply_next');
+      uiState.iaaState.canSupply = true;
       uiState.iaaState.lastError = '';
       game.iaa.markRunCompleted();
       game.iaa.syncBanner('end');
@@ -138,9 +138,9 @@ export function renderPlay(game) {
   game.engineState = st;
   ui.iaa = game.iaa;
   ui.iaaState.mock = game.iaa.mock;
-  ui.iaaState.canSupply = game.iaa.isAvailable('supply_next');
+  ui.iaaState.canSupply = true;
   ctx.save();
-  ctx.translate(a.ox, game.safeArea.top);
+  ctx.translate(a.ox, game.contentTop !== undefined ? game.contentTop : game.safeArea.top);
   ctx.scale(a.k, a.k);
   draw(ctx, { w: VW, h: a.innerH / a.k }, st, ui);
   if (ui.toastText && Date.now() < ui.toastUntil) {
@@ -167,7 +167,8 @@ export function handlePlayTap(game, clientX, clientY) {
   if (game.uiState.adLoading || game.iaa.busy) return null;
   const a = game.adapt;
   const x = (clientX - a.ox) / a.k;
-  const y = (clientY - game.safeArea.top) / a.k;
+  const top = game.contentTop !== undefined ? game.contentTop : game.safeArea.top;
+  const y = (clientY - top) / a.k;
   const ui = game.uiState;
   const btn = hitTestButtons(ui.buttons, x, y, ui.contentRect, ui.modalRect);
   if (!btn) return null;
@@ -217,7 +218,10 @@ async function _requestReward(game, placement, { eligible, grant, successText, f
         ui.iaaState.supplyClaimed = true;
       }
       ui.iaaState.lastError = '';
-    } else if (res.reason === 'no_fill' || res.reason === 'error' || res.reason === 'timeout' || res.reason === 'not_supported') {
+    } else if (res.reason === 'not_supported') {
+      ui.iaaState.lastError = IAA_TEXT.unconfigured;
+      showToast(game, IAA_TEXT.unconfigured);
+    } else if (res.reason === 'no_fill' || res.reason === 'error' || res.reason === 'timeout') {
       ui.iaaState.lastError = IAA_TEXT.noFill;
       showToast(game, IAA_TEXT.noFill);
     } else if (res.reason === 'closed_early' || res.reason === 'ineligible') {

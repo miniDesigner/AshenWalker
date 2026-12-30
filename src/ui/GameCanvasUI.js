@@ -156,7 +156,7 @@ export function buildStageModel(state, uiState = {}) {
     buttons.push({
       act: 'adEnergy', num: '▶', ico: '援', ad: true,
       title: loading ? '正在接入补给链路…' : '▶ 观看广告 · 应急配给 +1 行动点',
-      hint: loading ? '广告加载中，请稍候' : (es.available ? es.text : (es.text || '暂无可用广告')),
+      hint: loading ? '广告加载中，请稍候' : (es.text || '暂无可用广告'),
       disabled: loading || !es.available
     });
     return {
