@@ -12,6 +12,7 @@ import {
 } from '../game/engine.js';
 import { fontString, layoutText, drawTextLayout } from './TextLayout.js';
 import { effectiveMaxAp, isWatchAllowed, energyAdStatus, IAA_TEXT } from '../game/engine-iaa.js';
+import { avoidCapsuleRect } from '../system/CapsuleSafe.js';
 
 export const VW = 430;
 const FONT = '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif';
@@ -278,7 +279,7 @@ export function buildStageModel(state, uiState = {}) {
 /* ============================================================
    绘制主入口
    ============================================================ */
-export function draw(ctx, view, state, uiState = {}) {
+export function draw(ctx, view, state, uiState = {}, capsuleBox = null) {
   const mode = state.phase === 'day' ? 'day' : 'night';
   const T = THEME[mode];
   const VH = view.h;
@@ -301,17 +302,17 @@ export function draw(ctx, view, state, uiState = {}) {
   const contentH = Math.max(120, VH - hudH - footerH);
   uiState.contentRect = { x: 0, y: contentTop, w: VW, h: contentH };
 
-  _drawHud(ctx, state, T, hudH, buttons);
+  _drawHud(ctx, state, T, hudH, buttons, capsuleBox);
   _drawContent(ctx, state, uiState, T, contentTop, contentH, buttons);
   _drawFooter(ctx, state, T, VH - footerH, footerH, buttons);
 
   if (uiState.modal) {
-    _drawModal(ctx, state, uiState, T, VH, buttons);
+    _drawModal(ctx, state, uiState, T, VH, buttons, capsuleBox);
   }
   return buttons;
 }
 
-function _drawHud(ctx, s, T, h, buttons) {
+function _drawHud(ctx, s, T, h, buttons, capsuleBox) {
   const c = getClock(s);
   const w = getWeather(s.weather);
   const loc = _locationFor(s);
@@ -321,7 +322,9 @@ function _drawHud(ctx, s, T, h, buttons) {
 
   // 第一行：时钟 + 天数 + 天气
   text(ctx, `${c.glyph} 第 ${s.day} 日 · ${c.phase}`, 14, 8, 210, 15, T.amber, { weight: 'bold', mono: true, tight: true });
-  text(ctx, `${c.clock} · ${w.name}`, 224, 9, 192, 12, T.muted, { align: 'right', mono: true, tight: true });
+  // 仅当右上角时钟/天气与胶囊重叠时收缩其可用宽度，保持右对齐且不整体下移
+  const clockRect = avoidCapsuleRect({ x: 224, y: 9, w: 192, h: 12 }, capsuleBox, { minX: 224, minW: 40 }).rect;
+  text(ctx, `${c.clock} · ${w.name}`, clockRect.x, clockRect.y, clockRect.w, clockRect.h, T.muted, { align: 'right', mono: true, tight: true });
   text(ctx, loc[0], 14, 29, 250, 12, T.text, { weight: 'bold', tight: true });
   text(ctx, loc[1], 14, 45, 400, 10, T.dim, { mono: true, tight: true });
 
@@ -575,7 +578,7 @@ function _drawFooter(ctx, s, T, y, h, buttons) {
 /* ============================================================
    弹窗：地图 / 日志 / 帮助 / 结局
    ============================================================ */
-function _drawModal(ctx, s, uiState, T, VH, buttons) {
+function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   const modal = uiState.modal;
   ctx.fillStyle = 'rgba(0,0,0,0.76)';
   ctx.fillRect(0, 0, VW, VH);
@@ -583,12 +586,17 @@ function _drawModal(ctx, s, uiState, T, VH, buttons) {
   fillRound(ctx, mx, my, mw, mh, 10, T.panel);
   strokeRound(ctx, mx, my, mw, mh, 10, T.amber, 1);
 
+  // 仅调整与胶囊重叠的右上角关闭按钮；标题宽度随之让位，面板主体不动
+  const closeRect = avoidCapsuleRect(
+    { x: mx + mw - 48, y: my + 8, w: 40, h: 28 },
+    capsuleBox, { minX: mx + 14, minW: 40, maxY: VH - 24 }
+  ).rect;
   const title = modal === 'map' ? '灰峡街区地图' : modal === 'log' ? `行动日志 · ${s.log.length} 条`
     : modal === 'help' ? '操作说明' : modal === 'revive' ? 'ROVER-7 · 链路重连' : '结局';
-  text(ctx, title, mx + 14, my + 12, mw - 80, 16, T.amber, { weight: 'bold', tight: true });
-  buttons.push({ act: 'closeModal', x: mx + mw - 48, y: my + 8, w: 40, h: 28, disabled: false, layer: 'modal' });
-  fillRound(ctx, mx + mw - 48, my + 8, 40, 28, 4, 'rgba(255,255,255,0.07)');
-  text(ctx, '关闭', mx + mw - 48, my + 14, 40, 12, T.text, { align: 'center', tight: true });
+  text(ctx, title, mx + 14, my + 12, Math.max(80, closeRect.x - (mx + 14) - 8), 16, T.amber, { weight: 'bold', tight: true });
+  buttons.push({ act: 'closeModal', x: closeRect.x, y: closeRect.y, w: closeRect.w, h: closeRect.h, disabled: false, layer: 'modal' });
+  fillRound(ctx, closeRect.x, closeRect.y, closeRect.w, closeRect.h, 4, 'rgba(255,255,255,0.07)');
+  text(ctx, '关闭', closeRect.x, closeRect.y + 6, closeRect.w, 12, T.text, { align: 'center', tight: true });
 
   const top = my + 46;
   const bodyH = mh - 58;

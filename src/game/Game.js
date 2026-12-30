@@ -7,7 +7,7 @@ import { defaultState, overridesFor, applyHitToState, INTERACTIVE_BINDINGS } fro
 import { drawLoadingSteam } from '../ui/ExtraVectors.js';
 import { HEALTH_ADVICE_TEXT, ageIconLayout, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
 import { normalizeSafeArea } from '../system/SafeArea.js';
-import { computeCapsuleExtra, readWxCapsule } from '../system/CapsuleSafe.js';
+import { computeCapsuleBox, readWxCapsule } from '../system/CapsuleSafe.js';
 import { initPlayMode, enterPlay, renderPlay, handlePlayTap, handlePlayDrag, hasSavedRun } from './PlayMode.js';
 
 export class Game {
@@ -22,10 +22,10 @@ export class Game {
     this.cloudClient = opts.cloudClient;
     this.autoDebug = opts.autoDebug === true;
     this.fontDebug = opts.fontDebug === true;
-    // 右上角胶囊避让：所有界面（起始三界面 + 完整玩法）统一以 contentTop 为内容起点
+    // 右上角胶囊避让：只调整与胶囊矩形重叠的局部元素，界面整体起点与缩放保持不变
     this.capsule = opts.capsule === undefined ? readWxCapsule() : opts.capsule;
-    this.capsuleExtra = computeCapsuleExtra(this.capsule, this.safeArea.top);
-    this.contentTop = this.safeArea.top + this.capsuleExtra;
+    this.capsuleBox = computeCapsuleBox(this.capsule, this.safeArea.top);
+    this.contentTop = this.safeArea.top;
     this.adapt = computeAdapt(this.screenWidth, this.screenHeight, this.contentTop, this.safeArea.bottom, CONTRACT);
     this.spec = opts.spec || UI_SPEC;
     this.renderer = new SpecRenderer(this.spec);
@@ -167,7 +167,10 @@ export class Game {
     ctx.clearRect(0, 0, w, h);
 
     const overrides = overridesFor(this.state);
-    const entries = this.renderer.collect(this.state.scene, this.adapt, overrides, { overlay: this.state.overlay });
+    const entries = this.renderer.collect(this.state.scene, this.adapt, overrides, {
+      overlay: this.state.overlay,
+      capsuleBox: this.capsuleBox
+    });
     this.entries = entries;
     this.renderer.draw(ctx, entries, { adapt: this.adapt, images: this.images });
 

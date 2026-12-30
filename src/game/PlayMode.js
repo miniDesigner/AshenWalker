@@ -139,10 +139,18 @@ export function renderPlay(game) {
   ui.iaa = game.iaa;
   ui.iaaState.mock = game.iaa.mock;
   ui.iaaState.canSupply = true;
+  const top = game.contentTop !== undefined ? game.contentTop : game.safeArea.top;
+  // 把屏幕胶囊避让盒换算到玩法画布局部坐标；仅重叠的 HUD / 弹窗控件使用
+  const capsuleBox = game.capsuleBox ? {
+    left: (game.capsuleBox.left - a.ox) / a.k,
+    right: (game.capsuleBox.right - a.ox) / a.k,
+    top: (game.capsuleBox.top - top) / a.k,
+    bottom: (game.capsuleBox.bottom - top) / a.k
+  } : null;
   ctx.save();
-  ctx.translate(a.ox, game.contentTop !== undefined ? game.contentTop : game.safeArea.top);
+  ctx.translate(a.ox, top);
   ctx.scale(a.k, a.k);
-  draw(ctx, { w: VW, h: a.innerH / a.k }, st, ui);
+  draw(ctx, { w: VW, h: a.innerH / a.k }, st, ui, capsuleBox);
   if (ui.toastText && Date.now() < ui.toastUntil) {
     const tw = Math.min(VW - 32, Math.max(160, ui.toastText.length * 12 + 32));
     const tx = (VW - tw) / 2;

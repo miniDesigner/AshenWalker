@@ -2,6 +2,7 @@
 // 几何 / 素材 / 文案来自 ui-spec；动态数值、交互态、进度由运行时 override 注入
 import { CONTRACT, computeAdapt, nodeRect, coordDomainOf } from './Adapt.js';
 import { fontString, layoutText, drawTextLayout } from './TextLayout.js';
+import { avoidCapsuleRect } from '../system/CapsuleSafe.js';
 
 export const CANONICAL_FONT_FAMILY = 'SourceHanSansSC';
 export const DEFAULT_STROKE_DESIGN_PX = 2;
@@ -53,6 +54,34 @@ function hexToRgba(hex, alpha) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
+const CAPSULE_EXEMPT_PREFIX = /^(bg:|screen:|scrim:|panel:|group:)/;
+
+function capsuleExempt(node, rect, adapt) {
+  if (!node.name || CAPSULE_EXEMPT_PREFIX.test(node.name)) return true;
+  if (rect.w >= adapt.screenWidth * 0.92 && rect.h >= adapt.screenHeight * 0.9) return true;
+  // 大尺寸底板/装饰不因胶囊变形，只调整信息文本与交互控件
+  if (!/^bind:/.test(node.name) && node.type !== 'TEXT' &&
+      rect.w >= adapt.screenWidth * 0.7 && rect.h >= 120) return true;
+  return false;
+}
+
+function estimateTextWidth(str, fontPx) {
+  let units = 0;
+  for (const ch of String(str || '')) {
+    if (ch === '\n') break;
+    units += /[\u2e80-\uffff]/.test(ch) ? 1 : 0.55;
+  }
+  return units * fontPx;
+}
+
+function textOverlapsCapsule(node, rect, box, scale) {
+  const tw = estimateTextWidth(node.content, (node.fontSize || 12) * scale);
+  const align = node.textAlignHorizontal || 'LEFT';
+  const left = align === 'CENTER' ? rect.x + (rect.w - tw) / 2
+    : align === 'RIGHT' ? rect.x + rect.w - tw : rect.x;
+  return left + tw > box.left + 8 && left < box.right;
+}
+
 export class SpecRenderer {
   constructor(spec) {
     this.spec = spec;
@@ -100,6 +129,18 @@ export class SpecRenderer {
         } else {
           rect = nodeRect(node, adapt, CONTRACT);
           rect.x += shiftX;
+        }
+        // 胶囊局部避让：仅调整与胶囊矩形重叠的信息/交互节点，渲染与命中共用同一 rect
+        if (opts.capsuleBox && node.coordSpace !== 'component' && !capsuleExempt(node, rect, adapt)) {
+          const scale = adapt.k / CONTRACT.DPR;
+          const wideText = node.type === 'TEXT' && rect.w >= adapt.screenWidth * 0.8;
+          if (!wideText || textOverlapsCapsule(node, rect, opts.capsuleBox, scale)) {
+            rect = avoidCapsuleRect(rect, opts.capsuleBox, {
+              minX: adapt.ox,
+              maxY: adapt.safeAreaTop + adapt.innerH,
+              minW: Math.min(24, rect.w)
+            }).rect;
+          }
         }
         rectById.set(node.id, rect);
         entries.push({ node, rect, domain: coordDomainOf(node, CONTRACT), source });
