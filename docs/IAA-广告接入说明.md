@@ -71,7 +71,7 @@ globalThis.AshenAdHost = {
 
 ## 4. 引擎补丁与重同步
 
-`src/game/engine.js` 相对 `ashwalker.html` 仅有 5 处 IAA 增量补丁，全部以 `IAA PATCH BEGIN/END` 标记，并固化在 `tools/sync-engine.mjs` 的 `applyIaaPatches()` 中（任一处未命中即抛错，防止重同步静默丢失）：
+`src/game/engine.js` 相对 `ashwalker.html` 的 IAA 增量共 5 处，全部以 `IAA PATCH BEGIN/END` 标记，并固化在 `tools/sync-engine.mjs` 的 `applyIaaPatches()` 中（任一处未命中即抛错，防止重同步静默丢失）；另有 V2.1 地点深入 12 处 `SITE PATCH`，由 `applySitePatches()` 在 IAA 补丁之后重放：
 
 1. `ENGINE_HOOKS` 增 `shouldDeferEnd` / `showRevive`
 2. `createState` 增 `ads: { revivesUsed, energyDay, energyRuns }`
@@ -80,6 +80,8 @@ globalThis.AshenAdHost = {
 5. `finishGame` 死亡分支先挂起结局，放弃复活时由 `finalizePendingDeath()` 完成清档与最佳记录
 
 评分公式、14 地点 / 30 事件 / 3 出身 / 7 夜袭数值未改，复活与启程补给不直接增加生存分。
+
+> **V2.1 地点深入联动**：应急配给的 +1 AP 可用于从地图出发（含首点）或继续深入一处未探明点，实际收益较原「一次外出 1 AP」更高；当前仍保留每日 1 次 / 每局 3 次上限，待真机试玩观察每日 AP 分配后再评估是否调参（不改原有 30 段剧情点数值）。
 
 ## 5. 合规底线与未决项
 

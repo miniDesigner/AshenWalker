@@ -46,6 +46,7 @@
 | D7 | 出身卡被动/属性文案与 `src/game/engine.js` `ORIGINS` 存在个别措辞与「95 / 100」格式差异 | **改稿已闭环**：`4:84/4:85/4:86` 实例 `Passive#4:5` 与 `4:86` `Stats#4:4` 已改为引擎口径，重导 spec 130 节点同步 | AI | 2026-12-29 |
 | D8 | 完整玩法 Canvas 界面（HUD/舞台/地图/日志/帮助/结局）此前在 Ardot 无对应画板 | **改稿已闭环**：新增第 5 个 Page「完整玩法界面」（`7:1`），含 `screen:play` + 4 个平级 `overlay:*` + `group:safeArea`；代码侧 `PlayMode`/`GameCanvasUI` 保持动态渲染，Ardot 作为视觉与文案基准 | AI | 2026-12-29 |
 | D9 | 微信胶囊遮挡主界面右上角时钟/天气/防御信息；IAA 广告文案未同步至 Ardot | **改稿 + 改代码已闭环**：代码新增 `src/system/CapsuleSafe.js`，以 `wx.getMenuButtonBoundingClientRect()` 计算胶囊避让矩形（8pt 留白），**仅对重叠元素做局部调整**（优先水平左移/收缩右边界，不整体下移或缩放；渲染与点击命中同源）；Ardot 5 页 `group:safeArea` 新增 `guide:capsuleAvoid`（x=960/y=177/330×108）标注，玩法屏 HUD/舞台/弹窗保持原位，仅 `7:7` 时钟/天气宽度收缩至 288、4 个 `bind:closeModal` 左移至 x=831、4 个弹窗标题宽度让位至 774；舞台新增 `bind:actAdEnergy` 与广告分区，结算弹窗新增 `bind:adSupply`、披露文案与 `bind:restartOrigin`；广告入口常驻可点，未接入仅提示无效不发奖 | AI | 2026-12-30 |
+| D10 | 《地点深入探索玩法策划案》V2.1 要求每地点 6–10 个探索点、首点含在路程中/后续 −1 AP，现稿仅「选地点→随机抽 1 段事件」 | **改稿 + 改代码已闭环**：新增 `src/game/site-data.js`（78 资源点独立文案）与 `src/game/site-engine.js`（108 点位规则/双选项生成器），`tools/sync-engine.mjs` 固化 12 处 SITE PATCH 保证重同步不丢；引擎新增 `site` 阶段与 `chooseSitePoint/continueSite/leaveSite`，30 段原事件选项/概率/分支原样保留；Canvas UI 地图改 108 进度、新增站点探索点列表与结算继续/耗尽状态；Ardot 第 5 页新增平级 `overlay:site`（`23:1`，C3 商场 8 点位）+ 更新 `overlay:map` 标题/点数/说明与 `overlay:help`；字体按规范从同源 OTF 补 45 字 | AI | 2026-12-30 |
 
 ## 3. 反代码执行结果
 
@@ -72,6 +73,8 @@
 | `tests/test-phase2-spec.mjs` / `test-phase3-renderer.mjs` / `test-gameplay.mjs` / `test-text-layout.mjs` / `test-engine-parity.mjs` | Phase 2/3、文字换行、引擎对标与玩法守护测试 | 全文 | 全量 57/57 全绿 |
 | `src/system/CapsuleSafe.js` + `src/ui/SpecRenderer.js` + `src/ui/GameCanvasUI.js` + `src/game/PlayMode.js` | 胶囊局部避让：仅调整重叠元素，界面起点与缩放不变，渲染/命中同源 | 全文 | `tests/test-capsule-safe.mjs` 6 项全绿 |
 | `src/game/engine-iaa.js` + `src/game/PlayMode.js` + `src/ui/GameCanvasUI.js` | 三处激励入口常驻可点，未接入提示无效、不发奖不扣次数；复活/结算流程与 Ardot 文案同步 | 全文 | `tests/test-iaa.mjs` 13 项全绿 |
+| `src/game/site-data.js` + `src/game/site-engine.js` + `src/game/engine.js` + `tools/sync-engine.mjs` | V2.1 地点深入：108 点位（30 剧情 + 78 资源）、双选项生成器、site 阶段/AP 规则/旧存档兼容；12 处 SITE PATCH 固化 | 全文 | `tests/test-site-explore.mjs` 9 项 + 全量 86/86 全绿 |
+| `src/ui/GameCanvasUI.js` + `src/game/PlayMode.js` + Ardot 第 5 页 `overlay:site` | 地图 108 进度与点数、站点探索点列表（首站免费/后续 −1 AP/返回营地）、结算继续/耗尽/全清按钮、帮助文案同步 | 全文 | 86/86 测试通过；10 点位滚动可达与命中同源；`CaptureLayout` 结构重叠清零 + 截图核对 |
 
 ## 4. 签字栏
 

@@ -1,0 +1,263 @@
+// V2.1 地点深入探索守护：108 点位数据、AP 首点/后续边界、存档兼容、UI 联动与 IAA 协同
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../src/game/engine.js';
+import { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from '../src/game/site-data.js';
+import { Game } from '../src/game/Game.js';
+import { grantEnergyAd } from '../src/game/engine-iaa.js';
+import { mockCtx } from './helpers/mock-canvas.mjs';
+
+function memoryEngine() {
+  const store = new Map();
+  E.configureEngine({
+    storage: {
+      getItem: k => store.has(k) ? store.get(k) : null,
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k)
+    },
+    toast: () => {}, render: () => {}, hideMap: () => {}, showEnd: () => {}
+  });
+  return { store, st: E.startRun('scav') };
+}
+
+function makeGame() {
+  const game = new Game({
+    ctx: mockCtx(), screenWidth: 375, screenHeight: 812,
+    safeArea: { top: 44, bottom: 812 }, renderDpr: 3
+  });
+  game.enterPlay('scavenger');
+  return game;
+}
+
+function tapAct(game, act, pointId = null) {
+  let btn = game.uiState.buttons.find(b => b.act === act && !b.disabled && (pointId === null || b.pointId === pointId));
+  assert.ok(btn, `按钮 ${act}${pointId ? '/' + pointId : ''} 不存在或禁用`);
+  const r = game.adapt, cr = game.uiState.contentRect;
+  if (btn.layer === 'content') {
+    const origY = btn.y + game.uiState.scrollY;
+    const delta = origY + btn.h / 2 - (cr.y + cr.h / 2);
+    if (Math.abs(delta) > 4) {
+      game.handleDrag(-delta * r.k);
+      btn = game.uiState.buttons.find(b => b.act === act && !b.disabled && (pointId === null || b.pointId === pointId));
+    }
+  }
+  const hit = game.handleTap(r.ox + (btn.x + btn.w / 2) * r.k, game.safeArea.top + (btn.y + btn.h / 2) * r.k);
+  assert.ok(hit, `点击 ${act} 未命中`);
+  return hit;
+}
+
+test('数据：14 地点 108 个探索点，每地点 = 5 + 危险度；30 剧情点 + 78 资源点唯一', () => {
+  const { st } = memoryEngine();
+  assert.equal(E.LOCATIONS.length, 14);
+  assert.equal(E.totalSiteCount(), 108);
+  const all = E.allSitePoints();
+  assert.equal(all.length, 108);
+  assert.equal(new Set(all.map(p => p.id)).size, 108, '探索点 id 必须全局唯一');
+  assert.equal(all.filter(p => p.kind === 'story').length, 30);
+  assert.equal(all.filter(p => p.kind === 'resource').length, 78);
+  for (const loc of E.LOCATIONS) {
+    assert.equal(E.locSiteTotal(loc), 5 + loc.danger, `${loc.name} 点数不符 5+危险度`);
+    assert.equal(EXTRA_POINTS[loc.id].length, 5 + loc.danger - loc.events.length);
+    for (const p of E.sitePointsOf(loc)) {
+      assert.ok(p.name && p.icon && p.typeLabel, `${p.id} 缺少展示字段`);
+      if (p.kind === 'resource') {
+        assert.ok(RESOURCE_TYPES[p.type], `${p.id} 主资源类型非法`);
+        assert.ok(p.desc && p.desc.length >= 20, `${p.id} 缺少独立场景描述`);
+      }
+    }
+  }
+  // 30 段原有事件未被改写：id / 选项数 / 概率结构一致
+  for (const loc of E.LOCATIONS) {
+    for (const ev of loc.events) {
+      const p = E.sitePointsOf(loc).find(x => x.id === ev.id);
+      assert.ok(p && p.kind === 'story' && p.name === ev.title);
+    }
+  }
+  assert.equal(st.stats.pointsExplored, 0);
+});
+
+test('资源点模板：稳妥 100% 主资源 ×1；深入按危险度概率与伤害，瓶盖正确叠加', () => {
+  memoryEngine();
+  for (const danger of [1, 2, 3, 4, 5]) {
+    const loc = E.LOCATIONS.find(l => l.danger === danger);
+    const point = E.sitePointsOf(loc).find(p => p.kind === 'resource');
+    const ev = E.buildResourceEvent(loc, point, true);
+    assert.equal(ev.id, point.id);
+    assert.equal(ev.options.length, 2);
+    assert.equal(ev.options[0].outcomes.length, 1);
+    assert.equal(ev.options[0].outcomes[0].p, 1);
+    assert.equal(ev.options[0].outcomes[0].result.fx[point.type], 1);
+    const [good, bad] = ev.options[1].outcomes;
+    assert.equal(good.p, RESOURCE_RULES[danger].success);
+    assert.equal(bad.p, Number((1 - RESOURCE_RULES[danger].success).toFixed(2)));
+    assert.equal(good.result.fx[point.type], point.type === 'caps' ? 2 + RESOURCE_RULES[danger].bonusCaps : 2);
+    assert.ok(good.result.fx.hp === undefined);
+    assert.equal(bad.result.fx[point.type], 1);
+    assert.equal(bad.result.fx.hp, -(2 + danger * 2));
+  }
+  // 策划案 §3.4 成稿：危险度 3 的瓶盖点，深入成功瓶盖 +4（主资源 ×2 + 额外 2）
+  const mall = E.locationById('mall');
+  const clothing = E.buildResourceEvent(mall, E.sitePointsOf(mall).find(p => p.id === 'mall-clothing'), true);
+  assert.equal(clothing.options[1].outcomes[0].result.fx.caps, 4);
+  assert.equal(clothing.options[1].outcomes[1].result.fx.hp, -8);
+  assert.match(clothing.options[1].outcomes[0].result.text, /铁皮零钱箱/);
+});
+
+test('首点资格含在出发 AP 中：只剩 1 AP 时仍可完成一个点，不出现死局', () => {
+  const { st } = memoryEngine();
+  st.ap = 1;
+  E.doExplore('park');
+  assert.equal(st.ap, 0);
+  assert.equal(st.ui.stage.type, 'site');
+  assert.equal(st.ui.stage.firstFree, true);
+  E.chooseSitePoint('park-ticket');
+  assert.equal(st.ap, 0, '首点免费');
+  assert.equal(st.ui.stage.type, 'event');
+  E.chooseEventOption(0);
+  assert.equal(st.ui.stage.type, 'result');
+  assert.equal(st.ui.stage.next, 'siteEnd');
+  assert.equal(st.ui.stage.primaryLabel, '行动点耗尽 · 返回营地');
+  assert.equal(st.visited['park-ticket'], true);
+  E.handleContinue();
+  assert.equal(st.ui.stage.type, 'camp');
+  assert.equal(st.ap, 0);
+});
+
+test('继续探索不预扣 AP；扣 AP 至 0 仍完整进入并结算当前点', () => {
+  const { st } = memoryEngine();
+  E.doExplore('mall'); // 3 -> 2
+  E.chooseSitePoint('mall-clothing'); // 首点免费
+  E.chooseEventOption(0);
+  assert.equal(st.ui.stage.next, 'siteContinue');
+  E.handleContinue();
+  assert.equal(st.ui.stage.type, 'site');
+  assert.equal(st.ui.stage.firstFree, false);
+  assert.equal(st.ap, 2, '继续探索按钮不预扣 AP');
+  // 回列表后直接返回营地不损失 AP
+  E.leaveSite();
+  assert.equal(st.ui.stage.type, 'camp');
+  assert.equal(st.ap, 2);
+
+  E.doExplore('mall'); // 2 -> 1，重新获得首点资格
+  E.chooseSitePoint('mall-atrium'); // 首点免费
+  E.chooseEventOption(0);
+  E.handleContinue();
+  E.chooseSitePoint('mall-cinema'); // 1 -> 0
+  assert.equal(st.ap, 0);
+  assert.equal(st.ui.stage.type, 'event', '扣至 0 仍进入事件');
+  const before = st.stats.events;
+  E.chooseEventOption(0);
+  assert.equal(st.stats.events, before + 1, '事件必须完整结算');
+  assert.equal(st.ui.stage.next, 'siteEnd');
+  assert.equal(st.ui.stage.primaryLabel, '行动点耗尽 · 返回营地');
+});
+
+test('剧情点「离开」选项：不标记探明、不返还 AP 与首点资格', () => {
+  const { st } = memoryEngine();
+  E.doExplore('mall');
+  const ev = E.sitePointsOf(E.locationById('mall')).find(p => p.id === 'mall-cinema');
+  const leaveIdx = E.locationById('mall').events.find(e => e.id === ev.id).options.findIndex(o => o.leave);
+  assert.ok(leaveIdx >= 0, '原剧情点应保留离开选项');
+  E.chooseSitePoint(ev.id);
+  E.chooseEventOption(leaveIdx);
+  assert.equal(st.visited[ev.id], undefined, '离开不标记探明');
+  assert.equal(st.ui.stage.next, 'siteContinue');
+  E.handleContinue();
+  assert.equal(st.ui.stage.firstFree, false, '首点资格不恢复');
+  assert.equal(st.ap, 2, 'AP 不返还');
+});
+
+test('地点全清后地图显示全部探明并禁止出发；统计按 108 点位', () => {
+  const { st } = memoryEngine();
+  const loc = E.locationById('park');
+  for (const p of E.sitePointsOf(loc)) st.visited[p.id] = true;
+  assert.equal(E.locSiteSeenCount(loc), 6);
+  assert.equal(E.locSiteComplete(loc), true);
+  assert.equal(E.totalSiteSeenCount(), 6);
+  E.doExplore('park');
+  assert.equal(st.ui.stage.type, 'camp', '全清地点不可出发');
+  assert.equal(st.ap, 3);
+});
+
+test('旧存档兼容：已见事件计入剧情点，缺失新字段补默认，非法 site 退回营地', () => {
+  const { store } = memoryEngine();
+  const old = {
+    version: 1, origin: 'scav', day: 2, phase: 'day', ap: 2, weather: 'dry',
+    hp: 80, maxHp: 100, satiety: 50, hydration: 50,
+    food: 2, water: 2, med: 1, ammo: 4, scrap: 3, parts: 1, caps: 12,
+    wall: 0, modules: { bench: false, collector: false, tower: false }, prepBonus: 0,
+    visited: { 'rest-kitchen': true },
+    stats: { explored: 1, events: 1, searches: 0, campWork: 0, raids: 0, raidsWon: 0, watches: 0 },
+    over: false, flags: { lastRandom: '', lastMapLoc: 'restaurant' }, log: [],
+    ui: { stage: { type: 'site', locId: 'unknown-loc', firstFree: true } }
+  };
+  store.set(E.SAVE_KEY, JSON.stringify(old));
+  const loaded = E.resumeRun();
+  assert.ok(loaded);
+  assert.equal(loaded.ui.stage.type, 'camp', '无效 site 阶段安全退回营地');
+  assert.equal(loaded.stats.pointsExplored, 0);
+  assert.equal(E.locSiteSeenCount(E.locationById('restaurant')), 1, '旧事件计入剧情点');
+  assert.equal(E.totalSiteSeenCount(), 1);
+
+  // 合法 site 阶段读档保留 firstFree
+  old.ui.stage = { type: 'site', locId: 'mall', firstFree: false };
+  store.set(E.SAVE_KEY, JSON.stringify(old));
+  assert.equal(E.resumeRun().ui.stage.type, 'site');
+});
+
+test('UI 联动：地图显示 108 进度、站点首点提示与返回、结算继续/耗尽按钮', () => {
+  const game = makeGame();
+  const st = E.getState();
+  tapAct(game, 'map');
+  const mapTexts = game.uiState.buttons.map(b => b.act);
+  assert.ok(mapTexts.includes('mapSelect') && mapTexts.includes('mapGo'));
+  const mapBtn = game.uiState.buttons.find(b => b.act === 'mapSelect' && b.locId === 'mall');
+  const r = game.adapt;
+  game.handleTap(r.ox + (mapBtn.x + mapBtn.w / 2) * r.k, game.safeArea.top + (mapBtn.y + mapBtn.h / 2) * r.k);
+  tapAct(game, 'mapGo');
+  assert.equal(st.ui.stage.type, 'site');
+  const pointBtns = game.uiState.buttons.filter(b => b.act === 'sitePoint');
+  assert.equal(pointBtns.length, 8, '商场 8 个探索点');
+  assert.ok(game.uiState.buttons.some(b => b.act === 'siteLeave'));
+  tapAct(game, 'sitePoint', 'mall-clothing');
+  assert.equal(st.ui.stage.type, 'event');
+  tapAct(game, 'choice');
+  assert.equal(st.ui.stage.next, 'siteContinue');
+  assert.ok(game.uiState.buttons.some(b => b.act === 'continue' && b.title.includes('继续探索')));
+  assert.ok(game.uiState.buttons.some(b => b.act === 'siteLeave'));
+  tapAct(game, 'continue');
+  assert.equal(st.ui.stage.type, 'site');
+  tapAct(game, 'sitePoint', 'mall-atrium');
+  tapAct(game, 'choice');
+  tapAct(game, 'continue');
+  tapAct(game, 'sitePoint', 'mall-cinema');
+  tapAct(game, 'choice');
+  assert.equal(st.ap, 0);
+  const contentBtns = game.uiState.buttons.filter(b => b.layer === 'content');
+  assert.equal(contentBtns.length, 1);
+  assert.equal(contentBtns[0].act, 'continue');
+  assert.match(contentBtns[0].title, /行动点耗尽/);
+});
+
+test('IAA 协同：应急配给 +1 AP 可用于继续深入，且不破坏 AP 上限与守夜修复', () => {
+  const game = makeGame();
+  const st = E.getState();
+  st.ads.energyDay = st.day;
+  st.ads.energyRuns = 0;
+  E.doExplore('mall'); // 3 -> 2
+  E.chooseSitePoint('mall-clothing');
+  E.chooseEventOption(0);
+  E.leaveSite();
+  st.ap = 0;
+  assert.equal(grantEnergyAd(st), true);
+  assert.equal(st.ap, 1);
+  E.doExplore('mall'); // 1 -> 0，首点仍含在路程中
+  assert.equal(st.ui.stage.type, 'site');
+  E.chooseSitePoint('mall-atrium');
+  assert.equal(st.ui.stage.type, 'event');
+  assert.equal(st.ap, 0);
+  // 原有 P0 修复仍在
+  st.day = 7; st.phase = 'night'; st.ui.stage = { type: 'camp' }; st.ap = 1;
+  E.doWatch();
+  assert.equal(st.ui.stage.type, 'camp', '第七夜不可守夜绕过兽潮');
+});

@@ -8,7 +8,9 @@ import {
   MAX_DAY, AP_DAY, AP_NIGHT, WALL_MAX, WALL_COSTS, ORIGIN_ORDER,
   LOCATIONS, BUILDINGS, FX_LABEL,
   getClock, getWeather, getOrigin, builtCount, defenseOf, locationById,
-  getTip, raidPreview, calcFight, calcScareChance, calcHideDamage, missingText, locSeenCount
+  getTip, raidPreview, calcFight, calcScareChance, calcHideDamage, missingText,
+  locSeenCount, sitePointsOf, locSiteSeenCount, locSiteTotal, locSiteComplete,
+  totalSiteCount, totalSiteSeenCount, siteResultOptions
 } from '../game/engine.js';
 import { fontString, layoutText, drawTextLayout } from './TextLayout.js';
 import { effectiveMaxAp, isWatchAllowed, energyAdStatus, IAA_TEXT } from '../game/engine-iaa.js';
@@ -224,10 +226,62 @@ export function buildStageModel(state, uiState = {}) {
     };
   }
 
+  /* SITE PATCH BEGIN · 目的地探索点列表（stage.type = 'site'） */
+  if (stage.type === 'site') {
+    const loc = locationById(stage.locId) || LOCATIONS[0];
+    const points = sitePointsOf(loc);
+    const seen = locSiteSeenCount(loc);
+    const total = points.length;
+    const firstFree = Boolean(stage.firstFree);
+    const noAp = s.ap < 1;
+    const buttons = points.map((p, i) => {
+      const done = Boolean(s.visited[p.id]);
+      const status = done ? '已探明 · 不可再次进入'
+        : firstFree ? '首站已含在路程中 · 不额外消耗行动点'
+        : noAp ? '行动点不足'
+        : '进入此处 −1 行动点';
+      return {
+        act: 'sitePoint', pointId: p.id, locId: loc.id,
+        num: (i + 1) % 10, ico: p.icon,
+        title: p.name,
+        hint: `${p.typeLabel} · ${status}`,
+        disabled: done || (!firstFree && noAp), choice: true
+      };
+    });
+    buttons.push({
+      act: 'siteLeave', num: 0, ico: '归',
+      title: '带当前收获返回营地',
+      hint: `不消耗行动点 · 剩余 ${s.ap} 点行动点保留在营地`, wide: true
+    });
+    return {
+      eyebrow: `白昼 · 第 ${s.day} 日 · 深入探索 · ${c.clock}`,
+      title: `${loc.name} · SITE ${loc.code}`, stamp: '昼',
+      narrative: loc.desc,
+      banner: firstFree
+        ? '首站已包含在本次路程中 · 选择第一个探索点不额外消耗行动点'
+        : `继续探索 · 每进入一处未探明点消耗 1 行动点 · 剩余 ${s.ap} 点`,
+      chips: [
+        { text: `危险 ${loc.danger}/5`, cls: loc.danger >= 4 ? 'minus' : 'neutral' },
+        { text: `探索点 ${seen}/${total}`, cls: 'neutral' },
+        { text: `剩余行动点 ${s.ap}`, cls: noAp ? 'minus' : 'plus' }
+      ],
+      buttons,
+      sections: [
+        { at: 0, label: `${loc.name}内部探索点 · 已探明点保留在列表中` },
+        { at: points.length, label: '提前收手' }
+      ]
+    };
+  }
+  /* SITE PATCH END */
+
   if (stage.type === 'event') {
     const ev = stage.event;
+    /* SITE PATCH BEGIN */
+    const siteLoc = ev.sitePointId && ev.locId ? locationById(ev.locId) : null;
+    const siteProgress = siteLoc ? ` · 点位 ${sitePointsOf(siteLoc).findIndex(p => p.id === ev.sitePointId) + 1}/${sitePointsOf(siteLoc).length}` : '';
+    /* SITE PATCH END */
     return {
-      eyebrow: `${ev.eyebrow} · 第 ${s.day} 日`, title: ev.title, stamp: ev.stamp || '遇',
+      eyebrow: `${ev.eyebrow} · 第 ${s.day} 日${siteProgress}`, title: ev.title, stamp: ev.stamp || '遇',
       narrative: ev.narrative, chips: [],
       buttons: ev.options.map((opt, i) => {
         const miss = opt.cost ? missingText(opt.cost) : '';
@@ -238,10 +292,26 @@ export function buildStageModel(state, uiState = {}) {
 
   if (stage.type === 'result') {
     const r = stage.result;
+    /* SITE PATCH BEGIN */
+    const siteOpts = stage.siteLocId ? siteResultOptions(stage) : null;
+    const note = siteOpts
+      ? (siteOpts.canContinue ? `剩余行动点 ${s.ap} · ${siteOpts.locName}还有 ${siteOpts.remaining} 处未探明`
+        : s.ap < 1 ? '行动点耗尽，本次探索到此结束。' : `「${siteOpts.locName}」已全部探明，没有新的探索点。`)
+      : '';
+    const buttons = siteOpts
+      ? [
+          { act: 'continue', num: 1, ico: '→', title: siteOpts.primaryLabel, hint: '', primary: true, wide: true },
+          ...(siteOpts.secondaryLabel ? [{ act: 'siteLeave', num: 2, ico: '归', title: siteOpts.secondaryLabel, hint: '不消耗行动点', wide: true }] : [])
+        ]
+      : [{ act: 'continue', num: 1, ico: '→', title: stage.primaryLabel || '继续', hint: '', primary: true, wide: true }];
+    /* SITE PATCH END */
     return {
       eyebrow: r.eyebrow || '结算', title: r.title, stamp: r.stamp || '结',
       narrative: r.text, chips: r.chips || [],
-      buttons: [{ act: 'continue', num: 1, ico: '→', title: stage.primaryLabel || '继续', hint: '', primary: true, wide: true }]
+      /* SITE PATCH BEGIN */
+      note,
+      /* SITE PATCH END */
+      buttons
     };
   }
 
@@ -456,6 +526,18 @@ function _layoutContent(ctx, model, s, innerW, T) {
     card.parts.push({ type: 'chips', h: chipH + 6 });
     card.h += chipH + 6;
   }
+  /* SITE PATCH BEGIN */
+  if (model.banner) {
+    const bannerH = 16 + measureHeight(ctx, model.banner, cardW - 20, 11, { tight: true, lineHeight: 16, maxLines: 2 });
+    card.parts.push({ type: 'banner', text: model.banner, h: bannerH + 8 });
+    card.h += bannerH + 8;
+  }
+  if (model.note) {
+    const noteH = 14 + measureHeight(ctx, model.note, cardW, 11, { tight: true, lineHeight: 15, maxLines: 2 });
+    card.parts.push({ type: 'note', text: model.note, h: noteH + 4 });
+    card.h += noteH + 4;
+  }
+  /* SITE PATCH END */
   const bySection = new Map();
   (model.sections || []).forEach(sec => bySection.set(sec.at, sec.label));
   let btnIndex = 0;
@@ -521,6 +603,16 @@ function _drawCard(ctx, card, x, y, w, T, buttons) {
         cx += cw2 + 6;
       }
       cy += part.h;
+    /* SITE PATCH BEGIN */
+    } else if (part.type === 'banner') {
+      fillRound(ctx, x + padX, cy, cw, part.h - 8, 5, 'rgba(255,191,102,0.10)');
+      strokeRound(ctx, x + padX, cy, cw, part.h - 8, 5, T.amber, 1);
+      text(ctx, part.text, x + padX + 10, cy + 7, cw - 20, 11, T.amber, { tight: true, lineHeight: 16, maxLines: 2 });
+      cy += part.h;
+    } else if (part.type === 'note') {
+      text(ctx, part.text, x + padX, cy + 4, cw, 11, T.amber, { tight: true, lineHeight: 15, maxLines: 2 });
+      cy += part.h;
+    /* SITE PATCH END */
     } else if (part.type === 'section') {
       text(ctx, part.label, x + padX, cy, cw, 10, T.dim, { mono: true, tight: true, maxLines: 1 });
       cy += part.h;
@@ -544,7 +636,11 @@ function _drawCard(ctx, card, x, y, w, T, buttons) {
       }
       if (!disabled) {
         if (!btn.ad) text(ctx, String(btn.num || ''), x + padX + cw - 18, cy + 9, 12, 11, T.dim, { align: 'right', mono: true });
-        buttons.push({ act: btn.act, index: btn.index, raidAct: btn.raidAct, ad: btn.ad, x: x + padX, y: cy, w: cw, h: part.h, disabled: false, layer: 'content' });
+        /* SITE PATCH BEGIN */
+        buttons.push({ act: btn.act, index: btn.index, raidAct: btn.raidAct, ad: btn.ad,
+          pointId: btn.pointId, locId: btn.locId, num: btn.num, title: btn.title, hint: btn.hint,
+          x: x + padX, y: cy, w: cw, h: part.h, disabled: false, layer: 'content' });
+        /* SITE PATCH END */
       }
       cy += part.h + 7;
     }
@@ -624,8 +720,12 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   } else if (modal === 'help') {
     const help = [
       '白天 3 点行动点：打开地图外出探索，或在营地搜寻、收集净水、休整、保养武器。',
+      /* SITE PATCH BEGIN · 地点深入 */
+      '地点深入：14 个地点共 108 个探索点，每处 6–10 个（危险度越高越多）。出发扣 1 行动点已含抵达后的首站；之后每进入一处再扣 1 行动点。',
+      '结算页「继续探索」只回到点位列表、不预扣行动点；AP 耗尽后只可返回营地，提前返回则剩余行动点保留在营地。剧情点保留原有三选，资源点可选稳妥搜刮或深入翻找。',
+      /* SITE PATCH END */
       '结束白昼后进入暮色与黑夜，黑夜 2 点行动点：修围墙、搭工作台 / 集水器 / 瞭望塔、烤火、制作急救包。',
-      '入睡可能遭遇夜袭，迎击 / 驱赶 / 躲藏各有代价；守夜避开夜袭但消耗生命与饱食水分。',
+      '入睡可能遭遇夜袭，迎击 / 驱赶 / 躲藏各有代价；守夜避开夜袭但消耗生命与饱食水分（第七夜兽潮必至，不可守夜）。',
       '口粮 +30 饱食、净水 +35 水分、急救包恢复生命（赤脚医生额外 +15），均不消耗行动点。',
       '撑过第 7 夜，让旧中继塔发出信号。'
     ];
@@ -722,17 +822,24 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
   const colW = (w - 16) / 2;
   const tileH = 50;
   uiState.mapSelected = uiState.mapSelected || (s.flags && s.flags.lastMapLoc) || LOCATIONS[0].id;
-  let cy = y;
+  /* SITE PATCH BEGIN · 地图按 108 个探索点展示 */
+  const totalSeen = totalSiteSeenCount();
+  const totalPoints = totalSiteCount();
+  const intro = `每个地点有 6–10 个探索点，危险度越高可进入的区域越多。抵达后首点已包含在路程中；继续探索每处再消耗 1 行动点。`;
+  const introH = 16 + text(ctx, intro, x, y + 4, w, 10, T.dim, { tight: true, lineHeight: 14, maxLines: 2 });
+  text(ctx, `探索进度 ${totalSeen} / ${totalPoints}`, x, y + introH + 2, w, 11, T.amber, { mono: true, tight: true, maxLines: 1 });
+  let cy = y + introH + 20;
   LOCATIONS.forEach((loc, i) => {
     const col = i % 2, row = Math.floor(i / 2);
     const tx = x + col * (colW + 16), ty = cy + row * (tileH + 6);
     const selected = uiState.mapSelected === loc.id;
-    const done = locSeenCount(loc) >= loc.events.length;
+    const seen = locSiteSeenCount(loc), total = locSiteTotal(loc);
+    const done = seen >= total;
     fillRound(ctx, tx, ty, colW, tileH, 5, selected ? 'rgba(255,191,102,0.16)' : T.panel2);
     strokeRound(ctx, tx, ty, colW, tileH, 5, selected ? T.amber : T.line, selected ? 1.5 : 1);
-    text(ctx, `${loc.code} ${loc.name}`, tx + 8, ty + 7, colW - 16, 13, selected ? T.amber : T.text, { weight: 'bold', tight: true, maxLines: 1 });
-    text(ctx, `危险 ${'●'.repeat(loc.danger)}${'○'.repeat(5 - loc.danger)}`, tx + 8, ty + 25, colW - 16, 10, loc.danger >= 4 ? T.red : T.muted, { mono: true, tight: true, maxLines: 1 });
-    text(ctx, done ? '已探索完全' : `事件 ${locSeenCount(loc)}/${loc.events.length} · ${loc.loot}`, tx + 8, ty + 37, colW - 16, 9, T.dim, { tight: true, maxLines: 1 });
+    text(ctx, `${loc.code} ${loc.name}`, tx + 8, ty + 6, colW - 16, 12, selected ? T.amber : T.text, { weight: 'bold', tight: true, maxLines: 1 });
+    text(ctx, `危险 ${loc.danger}/5 · ${total} 个探索点`, tx + 8, ty + 22, colW - 16, 10, loc.danger >= 4 ? T.red : T.muted, { mono: true, tight: true, maxLines: 1 });
+    text(ctx, done ? '全部探明' : `已探明 ${seen}/${total}`, tx + 8, ty + 35, colW - 16, 9, done ? T.green : T.dim, { tight: true, maxLines: 1 });
     buttons.push({ act: 'mapSelect', locId: loc.id, x: tx, y: ty - uiState.modalScrollY, w: colW, h: tileH, disabled: false, layer: 'modal' });
   });
   const detailY = cy + 7 * (tileH + 6) + 8;
@@ -740,16 +847,23 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
   const w2 = getWeather(s.weather);
   const satCost = 8 + (w2.extraSat || 0);
   const hydCost = 8 + (w2.extraHyd || 0);
-  const canGo = s.phase === 'day' && s.ap >= 1 && s.ui.stage.type === 'camp';
+  const seen = locSiteSeenCount(loc), total = locSiteTotal(loc);
+  const done = seen >= total;
+  const canGo = s.phase === 'day' && s.ap >= 1 && s.ui.stage.type === 'camp' && !done;
+  const visitedNames = sitePointsOf(loc).filter(p => s.visited[p.id]).map(p => p.name);
   text(ctx, `${loc.name} · ${loc.en}`, x, detailY, w, 13, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
   let dy = detailY + 20;
+  dy += text(ctx, `危险 ${loc.danger}/5 · ${total} 个探索点`, x, dy, w, 11, loc.danger >= 4 ? T.red : T.amber, { mono: true, tight: true, maxLines: 1 }) + 6;
   dy += text(ctx, loc.desc, x, dy, w, 11, T.muted, { lineHeight: 16 }) + 8;
-  dy += text(ctx, `消耗：1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${s.satiety <= 0 || s.hydration <= 0 ? ' · 饥渴透支 生命 -6/项' : ''}`, x, dy, w, 10, T.dim, { tight: true }) + 8;
+  dy += text(ctx, `探索记录 ${seen}/${total}：${visitedNames.length ? visitedNames.join('、') : `尚有 ${total} 处未探明`}`, x, dy, w, 10, T.dim, { tight: true, lineHeight: 15, maxLines: 3 }) + 8;
+  dy += text(ctx, `消耗：1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${s.satiety <= 0 || s.hydration <= 0 ? ' · 饥渴透支 生命 -6/项' : ''}`, x, dy, w, 10, T.dim, { tight: true, maxLines: 1 }) + 4;
+  dy += text(ctx, '首处探索点已包含在本次出发中；继续探索每处 −1 行动点', x, dy, w, 10, T.amber, { tight: true, maxLines: 1 }) + 8;
   buttons.push({ act: 'mapGo', locId: loc.id, x, y: dy - uiState.modalScrollY, w, h: 40, disabled: !canGo, layer: 'modal' });
   fillRound(ctx, x, dy, w, 40, 6, canGo ? 'rgba(255,191,102,0.16)' : 'rgba(255,255,255,0.03)');
   strokeRound(ctx, x, dy, w, 40, 6, canGo ? T.amber : T.line, 1);
-  text(ctx, canGo ? `前往「${loc.name}」 →` : '仅白昼且有行动点时可外出', x, dy + 11, w, 13, canGo ? T.amber : T.dim, { align: 'center', weight: 'bold' });
+  text(ctx, done ? '此处已探明' : canGo ? `前往「${loc.name}」 →` : '仅白昼且有行动点时可外出', x, dy + 11, w, 13, canGo ? T.amber : T.dim, { align: 'center', weight: 'bold' });
   return dy + 40;
+  /* SITE PATCH END */
 }
 
 /** 命中：顶/底栏与弹窗按钮直接判定；内容区按钮需同时落在内容区并可见 */

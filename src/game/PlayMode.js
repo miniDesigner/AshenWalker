@@ -323,6 +323,10 @@ function dispatchAction(game, btn) {
   if (act === 'help') { ui.modal = 'help'; game.render(); return; }
   if (act === 'mapSelect') { ui.mapSelected = btn.locId; game.render(); return; }
   if (act === 'mapGo') { ui.modal = null; engine.doExplore(btn.locId); ui.scrollY = 0; game.render(); return; }
+  /* SITE PATCH BEGIN */
+  if (act === 'sitePoint') { engine.chooseSitePoint(btn.pointId); ui.scrollY = 0; game.render(); return; }
+  if (act === 'siteLeave') { engine.leaveSite(); ui.scrollY = 0; game.render(); return; }
+  /* SITE PATCH END */
 
   switch (act) {
     case 'explore': ui.modal = 'map'; ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id; break;

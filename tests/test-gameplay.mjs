@@ -108,7 +108,7 @@ test('玩法按钮命中即动作：搜寻 / 修墙 / 快捷进食 / 地图选�
   assert.equal(st.ap, 2);
 });
 
-test('地图弹窗：选择地点 → 前往探索，扣 1 AP 并进入事件阶段', () => {
+test('地图弹窗：选择地点 → 前往探索，扣 1 AP 并进入目的地探索点列表', () => {
   const game = makeGame();
   game.enterPlay('scavenger');
   const st = game.engineState;
@@ -123,8 +123,15 @@ test('地图弹窗：选择地点 → 前往探索，扣 1 AP 并进入事件阶
   tapAct(game, 'mapGo');
   assert.equal(game.uiState.modal, null);
   assert.equal(st.ap, ap0 - 1);
+  assert.equal(st.ui.stage.type, 'site');
+  assert.equal(st.ui.stage.locId, 'hospital');
+  assert.equal(st.ui.stage.firstFree, true);
+  const first = game.uiState.buttons.find(b => b.act === 'sitePoint');
+  assert.ok(first, '站点列表应提供探索点按钮');
+  tapAct(game, 'sitePoint');
   assert.equal(st.ui.stage.type, 'event');
   assert.equal(st.ui.stage.event.locId, 'hospital');
+  assert.equal(st.ap, ap0 - 1, '首点不额外扣 AP');
 });
 
 test('黑夜修墙 → 第七夜结局结算 → 重开', () => {

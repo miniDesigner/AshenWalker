@@ -28,7 +28,7 @@ test('三种出身的初始数值与被动对标', () => {
   assert.equal(E.ORIGINS.medic.bonus.heal, 15);
 });
 
-test('探索流程：扣 1 AP 与天气消耗，生成事件并可结算', () => {
+test('探索流程：出发扣 1 AP 与天气消耗，进入站点后首点免费并可结算', () => {
   E.setState(E.createState('scav'));
   const st = E.getState();
   const ap0 = st.ap, sat0 = st.satiety, hyd0 = st.hydration;
@@ -36,13 +36,21 @@ test('探索流程：扣 1 AP 与天气消耗，生成事件并可结算', () =>
   assert.equal(st.ap, ap0 - 1);
   assert.equal(st.satiety, sat0 - 8); // dry 天气 extraSat=0
   assert.equal(st.hydration, hyd0 - 11); // dry 天气 extraHyd=3
+  assert.equal(st.ui.stage.type, 'site'); // V2.1 地点深入：先抵达探索点列表
+  assert.equal(st.ui.stage.locId, 'restaurant');
+  assert.equal(st.ui.stage.firstFree, true);
+  E.chooseSitePoint('rest-kitchen');
+  assert.equal(st.ap, ap0 - 1, '首点已含在路程中，不额外扣 AP');
   assert.equal(st.ui.stage.type, 'event');
   assert.equal(st.ui.stage.event.locId, 'restaurant');
   assert.ok(st.ui.stage.event.options.length >= 2);
   E.chooseEventOption(0);
   assert.equal(st.ui.stage.type, 'result');
-  assert.equal(st.ui.stage.next, 'camp');
+  assert.equal(st.ui.stage.next, 'siteContinue');
   E.handleContinue();
+  assert.equal(st.ui.stage.type, 'site');
+  assert.equal(st.ui.stage.firstFree, false);
+  E.leaveSite();
   assert.equal(st.ui.stage.type, 'camp');
 });
 

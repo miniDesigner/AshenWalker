@@ -3,6 +3,9 @@
  * 由 tools/sync-engine.mjs 从对标实现 ashwalker.html（core data + game logic）自动同步。
  * 玩法 / 数据 / 数值 / 文案 / 随机公式 100% 对标；仅将 DOM 依赖替换为可注入 hooks。
  */
+/* SITE PATCH BEGIN · 地点深入探索（V2.1） */
+import * as SITE from './site-engine.js';
+/* SITE PATCH END */
 const memoryStore = new Map();
 export const ENGINE_HOOKS = {
   storage: {
@@ -724,7 +727,9 @@ function createState(originId) {
     modules: { bench: false, collector: false, tower: false },
     prepBonus: 0,
     visited: {},
-    stats: { explored: 0, events: 0, searches: 0, campWork: 0, raids: 0, raidsWon: 0, watches: 0 },
+    /* SITE PATCH BEGIN · 点位探明统计 */
+    stats: { explored: 0, events: 0, searches: 0, campWork: 0, raids: 0, raidsWon: 0, watches: 0, pointsExplored: 0 },
+    /* SITE PATCH END */
     /* IAA PATCH BEGIN · 局内广告状态（旧存档缺失时默认全 0） */
     ads: { revivesUsed: 0, energyDay: 0, energyRuns: 0 },
     /* IAA PATCH END */
@@ -757,7 +762,11 @@ function loadGame() {
     s.phase = ['day', 'dusk', 'night'].includes(s.phase) ? s.phase : 'day';
     if (!s.ui || typeof s.ui !== 'object') s.ui = {};
     let stage = s.ui.stage && typeof s.ui.stage === 'object' ? s.ui.stage : { type: 'camp' };
-    if (!['camp', 'dusk', 'event', 'result', 'raid'].includes(stage.type)) stage = { type: 'camp' };
+    /* SITE PATCH BEGIN · 接受 site 阶段并校验地点 */
+    if (!['camp', 'dusk', 'site', 'event', 'result', 'raid'].includes(stage.type)) stage = { type: 'camp' };
+    if (stage.type === 'site' && (!LOCATIONS.some(l => l.id === stage.locId) || s.phase !== 'day')) stage = { type: 'camp' };
+    if (stage.type === 'site') stage.firstFree = Boolean(stage.firstFree);
+    /* SITE PATCH END */
     if (stage.type === 'event' && (!stage.event || !Array.isArray(stage.event.options) || stage.event.options.length === 0)) stage = { type: 'camp' };
     if (stage.type === 'raid' && (!stage.raid || !Number.isFinite(stage.raid.power))) stage = { type: 'camp' };
     if (stage.type === 'result' && (!stage.result || typeof stage.result !== 'object')) stage = { type: 'camp' };
@@ -766,7 +775,9 @@ function loadGame() {
     if (s.phase === 'dusk') {
       if (stage.type !== 'dusk') stage = { type: 'dusk' };
     } else if (s.phase === 'day') {
-      if (!['camp', 'event', 'result'].includes(stage.type)) stage = { type: 'camp' };
+      /* SITE PATCH BEGIN */
+      if (!['camp', 'site', 'event', 'result'].includes(stage.type)) stage = { type: 'camp' };
+      /* SITE PATCH END */
     } else if (!['camp', 'result', 'raid'].includes(stage.type)) {
       stage = { type: 'camp' };
     }
@@ -778,6 +789,11 @@ function loadGame() {
       stage.primaryLabel = typeof stage.primaryLabel === 'string' && stage.primaryLabel ? stage.primaryLabel : '继续';
       stage.loc = stage.loc === 'field' ? 'field' : 'camp';
       stage.locId = typeof stage.locId === 'string' ? stage.locId : '';
+      /* SITE PATCH BEGIN */
+      stage.siteLocId = typeof stage.siteLocId === 'string' && LOCATIONS.some(l => l.id === stage.siteLocId)
+        ? stage.siteLocId : '';
+      stage.sitePointId = typeof stage.sitePointId === 'string' ? stage.sitePointId : '';
+      /* SITE PATCH END */
       const r = stage.result;
       r.kind = ['good', 'bad', 'warn', 'info'].includes(r.kind) ? r.kind : 'info';
       r.title = r.title == null ? '继续' : String(r.title);
@@ -796,6 +812,9 @@ function loadGame() {
     ['explored', 'events', 'searches', 'campWork', 'raids', 'raidsWon', 'watches'].forEach(k => {
       if (!Number.isFinite(s.stats[k])) s.stats[k] = 0;
     });
+    /* SITE PATCH BEGIN */
+    if (!Number.isFinite(s.stats.pointsExplored)) s.stats.pointsExplored = 0;
+    /* SITE PATCH END */
     /* IAA PATCH BEGIN · 旧存档兼容 + 当日应急配给 AP 上限 4 */
     const ad = s.ads && typeof s.ads === 'object' ? s.ads : {};
     s.ads = {
@@ -933,13 +952,19 @@ function showResult(result, opts = {}) {
     next: opts.next || 'camp',
     primaryLabel: opts.primaryLabel || '回到营地',
     loc: opts.loc || 'camp',
-    locId: opts.locId || ''
+    locId: opts.locId || '',
+    /* SITE PATCH BEGIN */
+    siteLocId: opts.siteLocId || '',
+    sitePointId: opts.sitePointId || ''
+    /* SITE PATCH END */
   };
 }
 
 /* ---------- exploration ---------- */
 function locationById(id) { return LOCATIONS.find(l => l.id === id) || null; }
-function locSeenCount(loc) { return loc.events.filter(e => state && state.visited[e.id]).length; }
+/* SITE PATCH BEGIN · 按点位（剧情点 + 资源点）统计 */
+function locSeenCount(loc) { return SITE.locSiteSeenCount(loc); }
+/* SITE PATCH END */
 
 function pickExploreEvent(loc) {
   if (!loc) loc = locationById(state.flags.lastMapLoc) || LOCATIONS[0];
@@ -961,26 +986,9 @@ function rollOutcome(option) {
   return option.outcomes[option.outcomes.length - 1];
 }
 
-function doExplore(locId) {
-  if (!state || state.over || state.phase !== 'day' || state.ui.stage.type !== 'camp') return;
-  const loc = locationById(locId);
-  if (!loc) return;
-  if (state.ap < 1) { ENGINE_HOOKS.toast('行动点不足。先结束白昼，或者用快捷补给调整状态。'); return; }
-  ENGINE_HOOKS.hideMap(false);
-  const w = getWeather(state.weather);
-  const satCost = 8 + (w.extraSat || 0);
-  const hydCost = 8 + (w.extraHyd || 0);
-  const applied = applyEffects(energyCost({ ap: -1, satiety: -satCost, hydration: -hydCost }));
-  state.stats.explored += 1;
-  state.flags.lastMapLoc = loc.id;
-  const ev = pickExploreEvent(loc);
-  state.ui.stage = { type: 'event', event: ev };
-  addLog(`你离开营地，前往「${loc.name}」。`, 'you');
-  if (!ev.fresh) addLog(`「${loc.name}」的事你之前经历过，但灰峡不会按老剧本重演。`, 'sys');
-  if (applied.chips.length) addLog('路途消耗：' + applied.chips.map(c => c.text).join('、') + '。', 'sys');
-  if (state.hp <= 0) { finishGame('dead', '还没走出灰峡，饥饿和干渴就先一步追上了你'); return; }
-  saveGame(); ENGINE_HOOKS.render();
-  }
+/* SITE PATCH BEGIN · 出发进入 site 阶段，不再直接抽事件 */
+function doExplore(locId) { return SITE.doSiteExplore(locId); }
+/* SITE PATCH END */
 
 function chooseEventOption(index) {
   if (!state || state.over) return;
@@ -999,6 +1007,9 @@ function chooseEventOption(index) {
   for (const k of Object.keys(outcomeFx)) fx[k] = (fx[k] || 0) + outcomeFx[k];
 
   if (!opt.leave) state.visited[ev.id] = true;
+  /* SITE PATCH BEGIN */
+  if (!opt.leave && ev.sitePointId) state.stats.pointsExplored = (state.stats.pointsExplored || 0) + 1;
+  /* SITE PATCH END */
   state.stats.events += 1;
   const applied = applyEffects(fx);
   addLog(`${ev.title}：${res.title}。`, res.kind === 'bad' ? 'warn' : res.kind === 'good' ? 'good' : 'sys');
@@ -1008,11 +1019,20 @@ function chooseEventOption(index) {
   const eyebrow = ev.kind === 'random'
     ? '遭遇结算 · ENCOUNTER RESOLVED'
     : `探索结算 · ${loc ? loc.name + ' · SITE ' + loc.code : 'SITE RESOLVED'}`;
+  /* SITE PATCH BEGIN · 站点结算按 AP / 剩余点位决定继续或返回 */
+  const siteOpts = ev.sitePointId ? SITE.siteResultOptions({ siteLocId: ev.locId || '', next: 'camp' }) : null;
   showResult({
     kind: res.kind, stamp: res.stamp || ev.stamp,
     eyebrow,
     title: res.title, text: res.text, chips: applied.chips
-  }, { next: 'camp', primaryLabel: '返回营地', loc: 'field', locId: ev.locId || '' });
+  }, {
+    next: siteOpts ? siteOpts.next : 'camp',
+    primaryLabel: siteOpts ? siteOpts.primaryLabel : '返回营地',
+    loc: 'field', locId: ev.locId || '',
+    siteLocId: ev.locId || '',
+    sitePointId: ev.sitePointId || ''
+  });
+  /* SITE PATCH END */
   saveGame(); ENGINE_HOOKS.render();
 }
 
@@ -1505,8 +1525,15 @@ function handleContinue() {
   if (stage.type === 'raid' && stage.raid) return;
   if (stage.type === 'result') {
     if (stage.next === 'wake') { advanceMorning(); return; }
+    /* SITE PATCH BEGIN */
+    if (stage.next === 'siteContinue') { SITE.continueSite(); return; }
+    if (stage.next === 'siteEnd') { SITE.leaveSite(); return; }
+    /* SITE PATCH END */
     state.ui.stage = { type: 'camp' };
   } else {
+    /* SITE PATCH BEGIN */
+    if (stage.type === 'site') { SITE.leaveSite(); return; }
+    /* SITE PATCH END */
     // 兜底面板/未知舞台：回到当前阶段应有的界面，而不是留下没有出口的文字。
     state.ui.stage = state.phase === 'dusk' ? { type: 'dusk' } : { type: 'camp' };
   }
@@ -1534,6 +1561,10 @@ function raidPreview() {
 function getTip() {
   if (!state) return '';
   const s = state, stage = s.ui.stage;
+  /* SITE PATCH BEGIN */
+  const siteHint = SITE.siteTip(s);
+  if (siteHint) return siteHint;
+  /* SITE PATCH END */
   if (stage.type === 'camp' && s.phase === 'day') {
     if (s.hydration <= 25) return '水分快见底了。先用“饮水”补一口，或者花 1 点行动去“收集净水”——归零后每次行动都会掉 6 点生命。';
     if (s.satiety <= 25 && s.food <= 0) return '胃里已经空了，口粮袋也空了。现在“就近搜寻”比出远门更稳妥，至少能先找到点吃的。';
@@ -1555,6 +1586,14 @@ function getTip() {
   return '白天探索，夜晚建造。撑过第 7 夜，让中继塔发出信号。';
 }
 
+/* SITE PATCH BEGIN */
+const {
+  sitePointsOf, allSitePoints, sitePointById, locSiteSeenCount, locSiteTotal, locSiteComplete,
+  totalSiteCount, totalSiteSeenCount, buildResourceEvent, chooseSitePoint, continueSite,
+  leaveSite, siteResultOptions
+} = SITE;
+/* SITE PATCH END */
+
 /* ---------- ESM exports ---------- */
 export {
   SAVE_KEY, BEST_KEY, MAX_DAY, AP_DAY, AP_NIGHT, WALL_MAX, WALL_COSTS, RAID_CHANCE, ORD,
@@ -1567,7 +1606,12 @@ export {
   locationById, locSeenCount, pickExploreEvent, rollOutcome, doExplore, chooseEventOption,
   doSearch, doGatherWater, doRest, doPrep, endDay, enterNight, doBuild, doCraft, doNightFire,
   calcFight, calcScareChance, calcHideDamage, rollRaid, doSleep, doWatch, lootSummary,
-  resolveRaid, advanceMorning, finishGame, quickUse, handleContinue, raidPreview, getTip
+  resolveRaid, advanceMorning, finishGame, quickUse, handleContinue, raidPreview, getTip,
+  /* SITE PATCH BEGIN · V2.1 地点深入探索 */
+  sitePointsOf, allSitePoints, sitePointById, locSiteSeenCount, locSiteTotal, locSiteComplete,
+  totalSiteCount, totalSiteSeenCount, buildResourceEvent, chooseSitePoint, continueSite,
+  leaveSite, siteResultOptions
+  /* SITE PATCH END */
 };
 
 export function getState() { return state; }
@@ -1575,3 +1619,12 @@ export function setState(st) { state = st; return state; }
 export function startRun(originId) { state = createState(originId); return state; }
 export function resumeRun() { state = loadGame(); return state; }
 export function hasSave() { return Boolean(loadGame()); }
+
+/* SITE PATCH BEGIN · 注入规则引擎内部依赖（零循环引用） */
+SITE.initSiteEngine({
+  ENGINE_HOOKS, LOCATIONS, OPT, OC,
+  getState, locationById, getWeather, applyEffects, energyCost,
+  addLog, saveGame, finishGame
+});
+export { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from './site-data.js';
+/* SITE PATCH END */
