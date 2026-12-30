@@ -1,29 +1,76 @@
 /**
  * 完整玩法模式：将 ashwalker.html 规则引擎与 Canvas 玩法 UI 接入 Game 主循环。
  * 起始三界面（loading / start / origin）仍由 Ardot spec 驱动；
- * 确认出身后进入本模块，画面、文案、按钮动作与对标 HTML 一致。
+ * 确认出身后进入本模块，并接入 IAA 广告桥（revive / energy / supply_next / replay / lobby / result）。
  */
 import * as engine from './engine.js';
+import { canRevive, canEnergyAd, grantEnergyAd, reviveFromAd, startNewRun, finalizePendingDeath, IAA_TEXT } from './engine-iaa.js';
+import { AshenIAA } from '../ads/AshenIAA.js';
 import { draw, hitTestButtons, VW } from '../ui/GameCanvasUI.js';
+import { readLastOrigin } from '../ui/RuntimeState.js';
 
 const ORIGIN_MAP = { scavenger: 'scav', scav: 'scav', deserter: 'deserter', doctor: 'medic', medic: 'medic' };
 
 export function initPlayMode(game) {
   const storage = _wxStorage();
-  engine.configureEngine({
+  const uiState = {
+    scrollY: 0, modal: null, mapSelected: '', outcome: null,
+    toastText: '', toastUntil: 0, buttons: [],
+    adLoading: false, deathSource: '', pendingDeathSource: '',
+    lastOrigin: readLastOrigin(),
+    iaaState: { supplyClaimed: false, canSupply: false, mock: false, lastError: '', bannerHeight: 0 }
+  };
+  game.uiState = uiState;
+  game.play = false;
+
+  game.iaa = new AshenIAA({
     storage,
-    toast: msg => { game.uiState.toastText = msg; game.uiState.toastUntil = Date.now() + 2600; game.render(); },
-    render: () => { if (game.play) game.render(); },
-    hideMap: () => { game.uiState.modal = null; },
-    showEnd: outcome => {
-      game.uiState.modal = 'end';
-      game.uiState.outcome = outcome;
-      game.uiState.scrollY = 0;
+    toast: msg => showToast(game, msg),
+    onBannerChange: info => {
+      uiState.iaaState.bannerHeight = info.height || 0;
+      if (game.play) game.render();
     }
   });
-  game.uiState = { scrollY: 0, modal: null, mapSelected: '', outcome: null, toastText: '', toastUntil: 0, buttons: [] };
-  game.play = false;
+  game.iaa.init();
+  uiState.iaa = game.iaa;
+
+  engine.configureEngine({
+    storage,
+    toast: msg => showToast(game, msg),
+    render: () => { if (game.play) game.render(); },
+    hideMap: () => { uiState.modal = null; },
+    shouldDeferEnd: st => {
+      if (st.outcome && st.outcome.kind === 'signal') return false;
+      if ((st.ads && st.ads.revivesUsed >= game.iaa.config.caps.revivePerRun) || !game.iaa.isAvailable('revive')) return false;
+      uiState.pendingDeathSource = st.ui && st.ui.stage && st.ui.stage.type === 'raid' ? 'raid' : 'other';
+      return true;
+    },
+    showRevive: () => {
+      uiState.deathSource = uiState.pendingDeathSource;
+      uiState.modal = 'revive';
+      uiState.adLoading = false;
+      uiState.iaaState.lastError = '';
+      uiState.modalScrollY = 0;
+    },
+    showEnd: outcome => {
+      uiState.modal = 'end';
+      uiState.outcome = outcome;
+      uiState.scrollY = 0;
+      uiState.modalScrollY = 0;
+      uiState.iaaState.supplyClaimed = false;
+      uiState.iaaState.canSupply = game.iaa.isAvailable('supply_next');
+      uiState.iaaState.lastError = '';
+      game.iaa.markRunCompleted();
+      game.iaa.syncBanner('end');
+    }
+  });
   return game;
+}
+
+function showToast(game, msg) {
+  game.uiState.toastText = msg;
+  game.uiState.toastUntil = Date.now() + 2600;
+  game.render();
 }
 
 function _wxStorage() {
@@ -38,18 +85,34 @@ function _wxStorage() {
   try {
     if (typeof localStorage !== 'undefined') return localStorage;
   } catch {}
-  return null; // engine 内置内存 storage
+  return null;
+}
+
+function _rememberOrigin(game, originKey) {
+  const key = ORIGIN_MAP[originKey] ? originKey : 'scavenger';
+  game.uiState.lastOrigin = key;
+  try { game.iaa.storage.setItem(LAST_ORIGIN_KEY, key); } catch {}
+  return ORIGIN_MAP[key];
 }
 
 export function enterPlay(game, originKey = null) {
-  const st = originKey ? engine.startRun(ORIGIN_MAP[originKey] || 'scav') : engine.resumeRun();
+  const fromKey = originKey || game.state.selectedOrigin || game.uiState.lastOrigin;
+  const originId = originKey
+    ? (ORIGIN_MAP[originKey] || 'scav')
+    : null;
+  const st = originId ? startNewRun(game.iaa, originId) : engine.resumeRun();
   if (!st) return false;
+  if (originId) _rememberOrigin(game, fromKey);
   game.play = true;
   game.engineState = st;
   game.stopBootLoop();
   game.uiState.scrollY = 0;
   game.uiState.modal = null;
   game.uiState.outcome = null;
+  game.uiState.adLoading = false;
+  game.uiState.deathSource = '';
+  game.uiState.pendingDeathSource = '';
+  game.iaa.syncBanner(null);
   game.render();
   return true;
 }
@@ -60,6 +123,8 @@ export function exitPlay(game) {
   game.play = false;
   game.uiState.modal = null;
   game.uiState.outcome = null;
+  game.uiState.adLoading = false;
+  game.iaa.syncBanner('start');
   game.state.scene = 'start';
   game.render();
 }
@@ -68,12 +133,16 @@ export function renderPlay(game) {
   const ctx = game.ctx;
   const a = game.adapt;
   const ui = game.uiState;
+  const st = engine.getState();
   if (ui._lastModal !== ui.modal) { ui._lastModal = ui.modal; ui.modalScrollY = 0; }
-  game.engineState = engine.getState();
+  game.engineState = st;
+  ui.iaa = game.iaa;
+  ui.iaaState.mock = game.iaa.mock;
+  ui.iaaState.canSupply = game.iaa.isAvailable('supply_next');
   ctx.save();
   ctx.translate(a.ox, game.safeArea.top);
   ctx.scale(a.k, a.k);
-  draw(ctx, { w: VW, h: a.innerH / a.k }, engine.getState(), ui);
+  draw(ctx, { w: VW, h: a.innerH / a.k }, st, ui);
   if (ui.toastText && Date.now() < ui.toastUntil) {
     const tw = Math.min(VW - 32, Math.max(160, ui.toastText.length * 12 + 32));
     const tx = (VW - tw) / 2;
@@ -90,10 +159,12 @@ export function renderPlay(game) {
     ctx.fillText(ui.toastText, VW / 2, ty + 21, tw - 20);
   }
   ctx.restore();
-  return { mode: 'play', scene: engine.getState().ui.stage.type, day: engine.getState().day };
+  return { mode: 'play', scene: st ? st.ui.stage.type : 'camp', day: st ? st.day : 1 };
 }
 
 export function handlePlayTap(game, clientX, clientY) {
+  // 广告播放与请求期间冻结游戏输入，防止状态错位
+  if (game.uiState.adLoading || game.iaa.busy) return null;
   const a = game.adapt;
   const x = (clientX - a.ox) / a.k;
   const y = (clientY - game.safeArea.top) / a.k;
@@ -106,6 +177,7 @@ export function handlePlayTap(game, clientX, clientY) {
 
 export function handlePlayDrag(game, dy) {
   const ui = game.uiState;
+  if (ui.adLoading || game.iaa.busy) return false;
   if (ui.modal) {
     const max = ui.modalScrollMax || 0;
     if (!max) return false;
@@ -121,17 +193,117 @@ export function handlePlayDrag(game, dy) {
   return false;
 }
 
+async function _requestReward(game, placement, { eligible, grant, successText, failureText }) {
+  const ui = game.uiState;
+  if (ui.adLoading) return { completed: false, granted: false, reason: 'busy' };
+  ui.adLoading = true;
+  ui.iaaState.lastError = '';
+  game.render();
+  try {
+    const res = await game.iaa.requestReward(placement, {
+      eligible,
+      grant,
+      ctx: { day: engine.getState() ? engine.getState().day : 0, phase: engine.getState() ? engine.getState().phase : '' }
+    });
+    if (res.granted) {
+      if (successText) showToast(game, successText);
+      if (placement === 'revive') {
+        ui.modal = null;
+        ui.outcome = null;
+        ui.deathSource = '';
+        ui.pendingDeathSource = '';
+        ui.scrollY = 0;
+      } else if (placement === 'supply_next') {
+        ui.iaaState.supplyClaimed = true;
+      }
+      ui.iaaState.lastError = '';
+    } else if (res.reason === 'no_fill' || res.reason === 'error' || res.reason === 'timeout' || res.reason === 'not_supported') {
+      ui.iaaState.lastError = IAA_TEXT.noFill;
+      showToast(game, IAA_TEXT.noFill);
+    } else if (res.reason === 'closed_early' || res.reason === 'ineligible') {
+      ui.iaaState.lastError = failureText || IAA_TEXT.earlyClose;
+      showToast(game, failureText || IAA_TEXT.earlyClose);
+    }
+    return res;
+  } finally {
+    ui.adLoading = false;
+    game.render();
+  }
+}
+
+async function _handleReplay(game) {
+  const ui = game.uiState;
+  const last = ui.lastOrigin || 'scavenger';
+  ui.adLoading = true;
+  game.render();
+  try {
+    await game.iaa.maybeShowInterstitial('replay', { ctx: 1 });
+  } finally {
+    ui.adLoading = false;
+  }
+  await game.iaa.hideAllBanners();
+  startNewRun(game.iaa, ORIGIN_MAP[last] || 'scav');
+  _rememberOrigin(game, last);
+  ui.modal = null;
+  ui.outcome = null;
+  ui.scrollY = 0;
+  ui.deathSource = '';
+  ui.pendingDeathSource = '';
+  ui.iaaState.supplyClaimed = false;
+  game.render();
+}
+
 function dispatchAction(game, btn) {
   const ui = game.uiState;
   const act = btn.act;
   if (act === 'closeModal') {
-    if (ui.modal !== 'end') ui.modal = null;
+    if (ui.modal !== 'end' && ui.modal !== 'revive') ui.modal = null;
     game.render();
     return;
   }
   if (act === 'restart') {
     engine.clearSave();
+    game.iaa.hideAllBanners();
     exitPlay(game);
+    return;
+  }
+  if (act === 'replay') { _handleReplay(game); return; }
+  if (act === 'endHelp') { ui.modal = 'help'; ui.modalScrollY = 0; game.render(); return; }
+  if (act === 'giveUpRevive') {
+    ui.modal = null;
+    ui.deathSource = '';
+    ui.pendingDeathSource = '';
+    ui.iaaState.lastError = '';
+    finalizePendingDeath();
+    game.render();
+    return;
+  }
+  if (act === 'adRevive') {
+    const source = ui.pendingDeathSource || 'other';
+    _requestReward(game, 'revive', {
+      eligible: () => canRevive(engine.getState(), game.iaa),
+      grant: () => reviveFromAd(game.iaa, source),
+      successText: '重连成功。别让同一处长夜再收走你一次。',
+      failureText: '未完成观看，未恢复行动。仍可选择放弃重连查看结算。'
+    });
+    return;
+  }
+  if (act === 'adEnergy') {
+    _requestReward(game, 'energy', {
+      eligible: () => canEnergyAd(engine.getState(), game.iaa),
+      grant: () => grantEnergyAd(engine.getState()),
+      successText: '应急配给已送达：行动点 +1。',
+      failureText: IAA_TEXT.earlyClose
+    });
+    return;
+  }
+  if (act === 'adSupply') {
+    _requestReward(game, 'supply_next', {
+      eligible: () => !ui.iaaState.supplyClaimed && !game.iaa.getProfile().pendingSupply.food && !game.iaa.getProfile().pendingSupply.water,
+      grant: () => game.iaa.grantPendingSupply(),
+      successText: '启程补给已存入下一局：口粮 +1、净水 +1。',
+      failureText: IAA_TEXT.earlyClose
+    });
     return;
   }
   if (act === 'map') { ui.modal = 'map'; ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id; game.render(); return; }

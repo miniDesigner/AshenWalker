@@ -11,8 +11,32 @@ export const INTERACTIVE_BINDINGS = Object.freeze([
   'bind:navMap', 'bind:navCamp', 'bind:navBag', 'bind:navLog', 'bind:navSettings'
 ]);
 
+/** IAA §2.1：默认预选「拾荒客」，并记住上次出身 */
+export const LAST_ORIGIN_KEY = 'ashen-walker-last-origin-v1';
+let _memoryLastOrigin = null;
+
+export function readLastOrigin() {
+  try {
+    const wx = globalThis.wx;
+    const v = wx && wx.getStorageSync ? wx.getStorageSync(LAST_ORIGIN_KEY)
+      : (typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_ORIGIN_KEY) : _memoryLastOrigin);
+    return ORIGINS[v] ? v : 'scavenger';
+  } catch { return _memoryLastOrigin || 'scavenger'; }
+}
+
+export function rememberOrigin(id) {
+  if (!ORIGINS[id]) return;
+  _memoryLastOrigin = id;
+  try {
+    const wx = globalThis.wx;
+    if (wx && wx.setStorageSync) wx.setStorageSync(LAST_ORIGIN_KEY, id);
+    else if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_ORIGIN_KEY, id);
+  } catch {}
+}
+
 export function defaultState() {
-  return createGameplayState();
+  const st = createGameplayState(readLastOrigin());
+  return st;
 }
 
 /** 返回 { nameOrId: patch }；patch 覆盖 spec 静态值 */
@@ -96,6 +120,7 @@ export function applyHitToState(state, hit) {
         state.originHint = '请先选择一段过去，再点击「确认选择」。';
         return true;
       }
+      rememberOrigin(state.selectedOrigin);
       const fresh = createGameplayState(state.selectedOrigin, state.displayName);
       fresh.scene = 'camp';
       fresh.notice = `出身：${ORIGINS[state.selectedOrigin].name} · 被动：${ORIGINS[state.selectedOrigin].passive}。点击「地图」出闸探索。`;

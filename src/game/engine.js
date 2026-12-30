@@ -13,7 +13,11 @@ export const ENGINE_HOOKS = {
   toast: () => {},
   render: () => {},
   hideMap: () => {},
-  showEnd: () => {}
+  showEnd: () => {},
+  /* IAA PATCH BEGIN · 死亡挂起钩子（策划案 §3.2.1 / §5.1） */
+  shouldDeferEnd: () => false,
+  showRevive: () => {}
+  /* IAA PATCH END */
 };
 
 export function configureEngine(opts = {}) {
@@ -22,6 +26,10 @@ export function configureEngine(opts = {}) {
   if (opts.render) ENGINE_HOOKS.render = opts.render;
   if (opts.hideMap) ENGINE_HOOKS.hideMap = opts.hideMap;
   if (opts.showEnd) ENGINE_HOOKS.showEnd = opts.showEnd;
+  /* IAA PATCH BEGIN */
+  if (opts.shouldDeferEnd) ENGINE_HOOKS.shouldDeferEnd = opts.shouldDeferEnd;
+  if (opts.showRevive) ENGINE_HOOKS.showRevive = opts.showRevive;
+  /* IAA PATCH END */
 }
 
 /* ============================================================
@@ -717,6 +725,9 @@ function createState(originId) {
     prepBonus: 0,
     visited: {},
     stats: { explored: 0, events: 0, searches: 0, campWork: 0, raids: 0, raidsWon: 0, watches: 0 },
+    /* IAA PATCH BEGIN · 局内广告状态（旧存档缺失时默认全 0） */
+    ads: { revivesUsed: 0, energyDay: 0, energyRuns: 0 },
+    /* IAA PATCH END */
     over: false,
     flags: { lastRandom: '', lastMapLoc: '' },
     log: [],
@@ -785,13 +796,25 @@ function loadGame() {
     ['explored', 'events', 'searches', 'campWork', 'raids', 'raidsWon', 'watches'].forEach(k => {
       if (!Number.isFinite(s.stats[k])) s.stats[k] = 0;
     });
+    /* IAA PATCH BEGIN · 旧存档兼容 + 当日应急配给 AP 上限 4 */
+    const ad = s.ads && typeof s.ads === 'object' ? s.ads : {};
+    s.ads = {
+      revivesUsed: Math.floor(clamp(Number(ad.revivesUsed) || 0, 0, 1)),
+      energyDay: Math.floor(clamp(Number(ad.energyDay) || 0, 0, MAX_DAY)),
+      energyRuns: Math.floor(clamp(Number(ad.energyRuns) || 0, 0, 3))
+    };
+    /* IAA PATCH END */
     s.log = (Array.isArray(s.log) ? s.log.slice(-80) : []).filter(e => e && typeof e === 'object').map(e => ({
       t: e.t == null ? '' : String(e.t),
       kind: typeof e.kind === 'string' ? e.kind : 'sys',
       text: e.text == null ? '' : String(e.text)
     }));
     s.wall = Math.round(clamp(Number(s.wall) || 0, 0, WALL_MAX));
-    const maxAp = s.phase === 'day' ? AP_DAY : AP_NIGHT;
+    /* IAA PATCH BEGIN */
+    const maxAp = s.phase === 'day'
+      ? AP_DAY + (s.ads.energyDay === s.day ? 1 : 0)
+      : AP_NIGHT;
+    /* IAA PATCH END */
     s.ap = Math.floor(clamp(Number(s.ap) || 0, 0, maxAp));
     s.prepBonus = Number.isFinite(s.prepBonus) ? clamp(Math.round(s.prepBonus), 0, 4) : 0;
     ['satiety', 'hydration', 'food', 'water', 'med', 'ammo', 'scrap', 'parts', 'caps'].forEach(k => {
@@ -1240,6 +1263,9 @@ function doSleep() {
 
 function doWatch() {
   if (!state || state.over || state.phase !== 'night' || state.ui.stage.type !== 'camp') return;
+  /* IAA PATCH BEGIN · P0 修复：第 7 夜禁用守夜，长夜兽潮不可绕过（策划案 §1.4 / §5.1） */
+  if (state.day >= MAX_DAY) { ENGINE_HOOKS.toast('第七夜守不住：长夜兽潮必至，必须正面守住营地。'); return; }
+  /* IAA PATCH END */
   if (state.ap < 1) { ENGINE_HOOKS.toast('行动点不足。先歇下吧，今夜只能入睡了。'); return; }
   const applied = applyEffects(energyCost({ hp: -8, satiety: -12, hydration: -12 }));
   state.stats.watches += 1;
@@ -1428,6 +1454,14 @@ function finishGame(kind, cause) {
     };
     addLogTo(st, `你倒下了。${cause || '灰峡的夜晚没有放过你'}。`, 'bad');
   }
+  /* IAA PATCH BEGIN · 死亡先挂起结局，待玩家选择是否观看复活广告（策划案 §3.2.1 / §5.3） */
+  if (kind === 'dead' && ENGINE_HOOKS.shouldDeferEnd(st, cause)) {
+    st.outcome = outcome;
+    ENGINE_HOOKS.showRevive(outcome, cause);
+    ENGINE_HOOKS.render();
+    return;
+  }
+  /* IAA PATCH END */
   st.outcome = outcome;
   clearSave();
   recordBest(outcome);

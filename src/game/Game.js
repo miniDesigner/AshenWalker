@@ -111,6 +111,7 @@ export class Game {
     this.stopBootLoop();
     this.state.scene = scene;
     this.state.overlay = null;
+    if (this.iaa) this.iaa.syncBanner(scene);
     return this.render();
   }
 
@@ -134,6 +135,7 @@ export class Game {
         // 有存档时提供直接续玩入口（无存档仍走出身选择）
         if (hasSavedRun() && this.state.scene === 'origin') enterPlay(this, null);
       }
+      if (this.iaa && !this.play) this.iaa.syncBanner(this.state.scene);
       this.render();
     }
     return hit;

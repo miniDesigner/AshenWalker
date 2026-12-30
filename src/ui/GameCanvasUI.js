@@ -11,6 +11,7 @@ import {
   getTip, raidPreview, calcFight, calcScareChance, calcHideDamage, missingText, locSeenCount
 } from '../game/engine.js';
 import { fontString, layoutText, drawTextLayout } from './TextLayout.js';
+import { effectiveMaxAp, isWatchAllowed, energyAdStatus, IAA_TEXT } from '../game/engine-iaa.js';
 
 export const VW = 430;
 const FONT = '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif';
@@ -125,7 +126,7 @@ function moduleAction(st, kind, num, ico, name) {
   return { act: kind, num, ico, title: '建造' + name, hint, disabled };
 }
 
-export function buildStageModel(state) {
+export function buildStageModel(state, uiState = {}) {
   const s = state;
   const c = getClock(s);
   const stage = s.ui.stage;
@@ -137,22 +138,31 @@ export function buildStageModel(state) {
     const hydCost = 8 + (w.extraHyd || 0);
     const wear = (s.satiety <= 0 ? 6 : 0) + (s.hydration <= 0 ? 6 : 0);
     const noAp = s.ap < 1;
+    const buttons = [
+      {
+        act: 'explore', num: 1, ico: '野', title: '外出探索', primary: true, disabled: noAp,
+        hint: noAp ? '行动点不足 · 先结束白昼'
+          : `打开街区地图 · 1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${wear ? ` · 饥渴透支 生命 -${wear}` : ''}`
+      },
+      { act: 'endDay', num: 2, ico: '暮', title: '结束白昼', hint: '回营地准备过夜 · 未用行动点会作废' },
+      { act: 'search', num: 3, ico: '拾', title: '就近搜寻', hint: noAp ? '行动点不足' : '1 行动点 · 饱食 -5 · 水分 -5 · 随机资源', disabled: noAp },
+      { act: 'water', num: 4, ico: '汲', title: '收集净水', hint: noAp ? '行动点不足' : (s.water >= 9 ? '净水瓶已装满（9/9）' : '1 行动点 · 水分 -4 · 净水瓶 +1'), disabled: noAp || s.water >= 9 },
+      { act: 'rest', num: 5, ico: '憩', title: '原地休整', hint: noAp ? '行动点不足' : (s.hp >= s.maxHp ? '生命已满，不需要休整' : `1 行动点 · 生命 +${10 + (getOrigin(s).bonus.dayRest || 0)} · 饱食 -3 · 水分 -3`), disabled: noAp || s.hp >= s.maxHp },
+      { act: 'prep', num: 6, ico: '备', title: '保养武器', hint: noAp ? '行动点不足' : (s.prepBonus >= 4 ? '已保养 · 下次迎击 +4 生效中' : '1 行动点 · 下次迎击战力 +4'), disabled: noAp || s.prepBonus >= 4 }
+    ];
+    const iaa = uiState.iaa;
+    const es = energyAdStatus(s, iaa);
+    const loading = Boolean(uiState.adLoading);
+    buttons.push({
+      act: 'adEnergy', num: '▶', ico: '援', ad: true,
+      title: loading ? '正在接入补给链路…' : '▶ 观看广告 · 应急配给 +1 行动点',
+      hint: loading ? '广告加载中，请稍候' : (es.available ? es.text : (es.text || '暂无可用广告')),
+      disabled: loading || !es.available
+    });
     return {
       eyebrow: `白昼 · 第 ${s.day} 日 · ${c.clock}`, title: DAY_TITLES[di], stamp: '昼',
-      narrative: DAY_NARRATIVES[di], chips: [],
-      buttons: [
-        {
-          act: 'explore', num: 1, ico: '野', title: '外出探索', primary: true, disabled: noAp,
-          hint: noAp ? '行动点不足 · 先结束白昼'
-            : `打开街区地图 · 1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${wear ? ` · 饥渴透支 生命 -${wear}` : ''}`
-        },
-        { act: 'endDay', num: 2, ico: '暮', title: '结束白昼', hint: '回营地准备过夜 · 未用行动点会作废' },
-        { act: 'search', num: 3, ico: '拾', title: '就近搜寻', hint: noAp ? '行动点不足' : '1 行动点 · 饱食 -5 · 水分 -5 · 随机资源', disabled: noAp },
-        { act: 'water', num: 4, ico: '汲', title: '收集净水', hint: noAp ? '行动点不足' : (s.water >= 9 ? '净水瓶已装满（9/9）' : '1 行动点 · 水分 -4 · 净水瓶 +1'), disabled: noAp || s.water >= 9 },
-        { act: 'rest', num: 5, ico: '憩', title: '原地休整', hint: noAp ? '行动点不足' : (s.hp >= s.maxHp ? '生命已满，不需要休整' : `1 行动点 · 生命 +${10 + (getOrigin(s).bonus.dayRest || 0)} · 饱食 -3 · 水分 -3`), disabled: noAp || s.hp >= s.maxHp },
-        { act: 'prep', num: 6, ico: '备', title: '保养武器', hint: noAp ? '行动点不足' : (s.prepBonus >= 4 ? '已保养 · 下次迎击 +4 生效中' : '1 行动点 · 下次迎击战力 +4'), disabled: noAp || s.prepBonus >= 4 }
-      ],
-      sections: [{ at: 2, label: '营地周边 · 消耗行动点' }]
+      narrative: DAY_NARRATIVES[di], chips: [], buttons,
+      sections: [{ at: 2, label: '营地周边 · 消耗行动点' }, { at: 6, label: '广告补给 · 自愿观看 · 不消耗正常行动点' }]
     };
   }
 
@@ -188,7 +198,11 @@ export function buildStageModel(state) {
         { act: 'fire', num: 5, ico: '火', title: '烤火休整', hint: fireHint, disabled: fireDis },
         { act: 'craft', num: 6, ico: '制', title: '制作急救包', hint: craftHint, disabled: craftDis },
         { act: 'sleep', num: 7, ico: '眠', title: '入睡 · 结束夜晚', primary: true, hint: s.ap > 0 ? '剩余行动点将作废 · 可能遭遇夜袭' : '可能遭遇夜袭 · 守住了就有战利品' },
-        { act: 'watch', num: 8, ico: '晓', title: '守夜到天亮', hint: noAp ? '行动点不足 · 今夜只能入睡' : '避开夜袭 · 生命 -8 · 饱食 -12 · 水分 -12 · 没有战利品', disabled: noAp }
+        { act: 'watch', num: 8, ico: '晓', title: isWatchAllowed(s) ? '守夜到天亮' : '第七夜 · 无法守夜',
+          hint: isWatchAllowed(s)
+            ? (noAp ? '行动点不足 · 今夜只能入睡' : '避开夜袭 · 生命 -8 · 饱食 -12 · 水分 -12 · 没有战利品')
+            : '长夜兽潮必至 · 必须正面守住营地',
+          disabled: noAp || !isWatchAllowed(s) }
       ],
       sections: [
         { at: 0, label: `营地整备 · 消耗行动点 · 防御 ${defenseOf(s)} / 模块 ${built} of 3` },
@@ -280,9 +294,9 @@ export function draw(ctx, view, state, uiState = {}) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, VW, VH);
 
-  // 顶部 HUD + 物资栏 + 底部快捷栏的固定高度
+  // 顶部 HUD + 物资栏 + 底部快捷栏的固定高度；Banner 展示时底部上移避免遮挡
   const hudH = 168;
-  const footerH = 108;
+  const footerH = 108 + Math.max(0, Number(uiState.bannerHeight) || 0);
   const contentTop = hudH;
   const contentH = Math.max(120, VH - hudH - footerH);
   uiState.contentRect = { x: 0, y: contentTop, w: VW, h: contentH };
@@ -311,16 +325,18 @@ function _drawHud(ctx, s, T, h, buttons) {
   text(ctx, loc[0], 14, 29, 250, 12, T.text, { weight: 'bold', tight: true });
   text(ctx, loc[1], 14, 45, 400, 10, T.dim, { mono: true, tight: true });
 
-  // AP 圆点
-  const maxAp = s.phase === 'day' ? AP_DAY : AP_NIGHT;
+  // AP 圆点：第 4 点为应急配给临时加成
+  const maxAp = effectiveMaxAp(s);
   text(ctx, '行动点', 14, 62, 60, 11, T.muted, { tight: true });
   for (let i = 0; i < maxAp; i++) {
     const x = 68 + i * 20;
+    const bonus = s.phase === 'day' && i >= AP_DAY;
     ctx.beginPath();
     ctx.arc(x + 5, 68, 5, 0, Math.PI * 2);
-    ctx.fillStyle = i < s.ap ? T.amber : 'rgba(255,191,102,0.16)';
+    ctx.fillStyle = i < s.ap ? (bonus ? T.green : T.amber) : 'rgba(255,191,102,0.16)';
     ctx.fill();
   }
+  text(ctx, `${s.ap}/${maxAp}`, 68 + maxAp * 20 + 4, 62, 60, 11, T.muted, { mono: true, tight: true });
   const rp = raidPreview(s);
   text(ctx, `防御 ${rp.defense} · 袭击 ${rp.chancePct}%`, 190, 62, 226, 11, rp.level === 'high' ? T.red : T.muted, { align: 'right', mono: true, tight: true });
 
@@ -370,7 +386,7 @@ function _locationFor(s) {
 function _drawContent(ctx, s, uiState, T, top, height, buttons) {
   const pad = 12;
   const innerW = VW - pad * 2;
-  const model = buildStageModel(s);
+  const model = buildStageModel(s, uiState);
   const blocks = _layoutContent(ctx, model, s, innerW, T);
   const maxScroll = Math.max(0, blocks.totalH - (height - 12));
   uiState.scrollMax = maxScroll;
@@ -447,7 +463,7 @@ function _layoutContent(ctx, model, s, innerW, T) {
       card.parts.push({ type: 'section', label, h });
       card.h += h;
     }
-    const titleH2 = measureHeight(ctx, btn.title, cardW - 66, btn.choice ? 13 : 13, { weight: 'bold', tight: true, lineHeight: 18 });
+    const titleH2 = measureHeight(ctx, btn.title, cardW - (btn.ad ? 112 : 66), 13, { weight: 'bold', tight: true, lineHeight: 18 });
     const hintH = btn.hint ? measureHeight(ctx, btn.hint, cardW - 66, 10, { tight: true, lineHeight: 14 }) : 0;
     const bh = Math.max(46, 12 + titleH2 + hintH + 8);
     card.parts.push({ type: 'button', btn, h: bh, titleH: titleH2, hintH });
@@ -508,20 +524,24 @@ function _drawCard(ctx, card, x, y, w, T, buttons) {
     } else if (part.type === 'button') {
       const btn = part.btn;
       const disabled = btn.disabled === true;
-      const bg = disabled ? 'rgba(255,255,255,0.025)' : btn.primary ? 'rgba(255,191,102,0.14)' : 'rgba(255,255,255,0.055)';
-      const border = disabled ? T.line : btn.primary ? T.amber : T.line;
+      const bg = disabled ? 'rgba(255,255,255,0.025)' : btn.ad ? 'rgba(255,191,102,0.11)' : btn.primary ? 'rgba(255,191,102,0.14)' : 'rgba(255,255,255,0.055)';
+      const border = disabled ? T.line : btn.primary || btn.ad ? T.amber : T.line;
       fillRound(ctx, x + padX, cy, cw, part.h, 6, bg);
-      strokeRound(ctx, x + padX, cy, cw, part.h, 6, border, btn.primary ? 1.5 : 1);
-      const icoBg = disabled ? 'rgba(255,255,255,0.04)' : btn.primary ? T.amber : 'rgba(255,191,102,0.16)';
+      strokeRound(ctx, x + padX, cy, cw, part.h, 6, border, btn.primary || btn.ad ? 1.5 : 1);
+      const icoBg = disabled ? 'rgba(255,255,255,0.04)' : btn.primary || btn.ad ? T.amber : 'rgba(255,191,102,0.16)';
       fillRound(ctx, x + padX + 8, cy + 8, 30, 30, 4, icoBg);
-      text(ctx, btn.ico, x + padX + 8, cy + 13, 30, 14, disabled ? T.dim : btn.primary ? '#1a1106' : T.amber, { align: 'center', weight: 'bold' });
+      text(ctx, btn.ico, x + padX + 8, cy + 13, 30, 14, disabled ? T.dim : btn.primary || btn.ad ? '#1a1106' : T.amber, { align: 'center', weight: 'bold' });
       const tx = x + padX + 46;
-      const tw = cw - 66;
+      const tw = cw - (btn.ad ? 112 : 66);
       text(ctx, btn.title, tx, cy + 7, tw, 13, disabled ? T.dim : T.text, { weight: 'bold', tight: true, lineHeight: 18 });
       if (btn.hint) text(ctx, btn.hint, tx, cy + 7 + part.titleH, tw, 10, disabled ? T.dim : T.muted, { tight: true, lineHeight: 14 });
+      if (btn.ad && !disabled) {
+        fillRound(ctx, x + padX + cw - 48, cy + 8, 38, 16, 3, 'rgba(255,191,102,0.22)');
+        text(ctx, '广告', x + padX + cw - 48, cy + 10, 38, 10, T.amber, { align: 'center', tight: true });
+      }
       if (!disabled) {
-        text(ctx, String(btn.num || ''), x + padX + cw - 18, cy + 9, 12, 11, T.dim, { align: 'right', mono: true });
-        buttons.push({ act: btn.act, index: btn.index, raidAct: btn.raidAct, x: x + padX, y: cy, w: cw, h: part.h, disabled: false, layer: 'content' });
+        if (!btn.ad) text(ctx, String(btn.num || ''), x + padX + cw - 18, cy + 9, 12, 11, T.dim, { align: 'right', mono: true });
+        buttons.push({ act: btn.act, index: btn.index, raidAct: btn.raidAct, ad: btn.ad, x: x + padX, y: cy, w: cw, h: part.h, disabled: false, layer: 'content' });
       }
       cy += part.h + 7;
     }
@@ -563,7 +583,8 @@ function _drawModal(ctx, s, uiState, T, VH, buttons) {
   fillRound(ctx, mx, my, mw, mh, 10, T.panel);
   strokeRound(ctx, mx, my, mw, mh, 10, T.amber, 1);
 
-  const title = modal === 'map' ? '灰峡街区地图' : modal === 'log' ? `行动日志 · ${s.log.length} 条` : modal === 'help' ? '操作说明' : '结局';
+  const title = modal === 'map' ? '灰峡街区地图' : modal === 'log' ? `行动日志 · ${s.log.length} 条`
+    : modal === 'help' ? '操作说明' : modal === 'revive' ? 'ROVER-7 · 链路重连' : '结局';
   text(ctx, title, mx + 14, my + 12, mw - 80, 16, T.amber, { weight: 'bold', tight: true });
   buttons.push({ act: 'closeModal', x: mx + mw - 48, y: my + 8, w: 40, h: 28, disabled: false, layer: 'modal' });
   fillRound(ctx, mx + mw - 48, my + 8, 40, 28, 4, 'rgba(255,255,255,0.07)');
@@ -605,8 +626,40 @@ function _drawModal(ctx, s, uiState, T, VH, buttons) {
       ly += text(ctx, p, mx + 14, ly, mw - 28, 12, T.muted, { lineHeight: 19 }) + 10;
     }
     contentBottom = ly;
+  } else if (modal === 'revive') {
+    const o = uiState.outcome || {};
+    const adState = uiState.iaaState || {};
+    const loading = Boolean(uiState.adLoading);
+    let ly = top;
+    ly += text(ctx, IAA_TEXT.reviveTitle, mx + 14, ly, mw - 28, 16, T.amber, { weight: 'bold', tight: true }) + 10;
+    ly += text(ctx, `你停在了第 ${s.day} 日${uiState.deathSource === 'raid' ? ' · 夜袭' : ''}。`, mx + 14, ly, mw - 28, 12, T.red, { tight: true }) + 10;
+    ly += text(ctx, IAA_TEXT.reviveHint, mx + 14, ly, mw - 28, 12, T.muted, { lineHeight: 18 }) + 12;
+    ly += text(ctx, IAA_TEXT.adDisclosure, mx + 14, ly, mw - 28, 10, T.dim, { lineHeight: 15 }) + 12;
+    if (adState.lastError) {
+      ly += text(ctx, adState.lastError, mx + 14, ly, mw - 28, 11, T.amber, { lineHeight: 16 }) + 10;
+    }
+    if (loading) {
+      ly += text(ctx, IAA_TEXT.loading, mx + 14, ly, mw - 28, 13, T.amber, { weight: 'bold' }) + 12;
+    } else {
+      buttons.push({ act: 'adRevive', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 46, disabled: false, layer: 'modal', ad: true });
+      fillRound(ctx, mx + 14, ly, mw - 28, 46, 6, 'rgba(255,191,102,0.18)');
+      strokeRound(ctx, mx + 14, ly, mw - 28, 46, 6, T.amber, 1.5);
+      text(ctx, IAA_TEXT.revivePrimary, mx + 14, ly + 13, mw - 28, 14, T.amber, { align: 'center', weight: 'bold' });
+      ly += 54;
+    }
+    buttons.push({ act: 'giveUpRevive', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 42, disabled: false, layer: 'modal' });
+    fillRound(ctx, mx + 14, ly, mw - 28, 42, 6, T.panel2);
+    strokeRound(ctx, mx + 14, ly, mw - 28, 42, 6, T.line, 1);
+    text(ctx, IAA_TEXT.reviveSecondary, mx + 14, ly + 12, mw - 28, 13, T.text, { align: 'center' });
+    ly += 50;
+    if (adState.mock) {
+      ly += text(ctx, IAA_TEXT.mockBadge, mx + 14, ly, mw - 28, 10, T.amber, { lineHeight: 14 }) + 6;
+    }
+    contentBottom = ly;
   } else if (modal === 'end') {
     const o = uiState.outcome || {};
+    const adState = uiState.iaaState || {};
+    const loading = Boolean(uiState.adLoading);
     let ly = top;
     ly += text(ctx, o.kicker || 'SURVIVAL REPORT', mx + 14, ly, mw - 28, 10, T.dim, { mono: true, tight: true }) + 6;
     ly += text(ctx, o.title || '行程结束', mx + 14, ly, mw - 28, 20, o.kind === 'signal' ? T.amber : T.red, { weight: 'bold', tight: true }) + 12;
@@ -615,12 +668,37 @@ function _drawModal(ctx, s, uiState, T, VH, buttons) {
     for (const row of (Array.isArray(o.stats) ? o.stats : [])) {
       ly += text(ctx, `${row.label}　${row.value}${row.unit || ''}`, mx + 14, ly, mw - 28, 11, T.muted, { mono: true, tight: true }) + 3;
     }
-    ly += 8;
-    buttons.push({ act: 'restart', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 44, disabled: false, layer: 'modal' });
-    fillRound(ctx, mx + 14, ly, mw - 28, 44, 6, 'rgba(255,191,102,0.16)');
-    strokeRound(ctx, mx + 14, ly, mw - 28, 44, 6, T.amber, 1);
-    text(ctx, '重新开始 →', mx + 14, ly + 12, mw - 28, 15, T.amber, { align: 'center', weight: 'bold' });
-    contentBottom = ly + 44;
+    ly += 10;
+    if (!adState.supplyClaimed && adState.canSupply && !loading) {
+      buttons.push({ act: 'adSupply', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 44, disabled: false, layer: 'modal', ad: true });
+      fillRound(ctx, mx + 14, ly, mw - 28, 44, 6, 'rgba(255,191,102,0.14)');
+      strokeRound(ctx, mx + 14, ly, mw - 28, 44, 6, T.amber, 1.5);
+      text(ctx, IAA_TEXT.supplyTitle, mx + 14, ly + 7, mw - 28, 12, T.amber, { align: 'center', weight: 'bold', tight: true, lineHeight: 16 });
+      ly += 52;
+    } else if (adState.supplyClaimed) {
+      ly += text(ctx, '启程补给已存入下一局（口粮 +1、净水 +1）', mx + 14, ly, mw - 28, 11, T.green, { tight: true }) + 8;
+    } else if (adState.lastError) {
+      ly += text(ctx, adState.lastError, mx + 14, ly, mw - 28, 10, T.amber, { lineHeight: 14 }) + 8;
+    }
+    buttons.push({ act: 'replay', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 44, disabled: loading, layer: 'modal' });
+    fillRound(ctx, mx + 14, ly, mw - 28, 44, 6, loading ? 'rgba(255,255,255,0.04)' : 'rgba(255,191,102,0.16)');
+    strokeRound(ctx, mx + 14, ly, mw - 28, 44, 6, loading ? T.line : T.amber, 1);
+    text(ctx, '再来一局（沿用上次出身） →', mx + 14, ly + 12, mw - 28, 14, loading ? T.dim : T.amber, { align: 'center', weight: 'bold' });
+    ly += 52;
+    buttons.push({ act: 'restart', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 40, disabled: false, layer: 'modal' });
+    fillRound(ctx, mx + 14, ly, mw - 28, 40, 6, T.panel2);
+    strokeRound(ctx, mx + 14, ly, mw - 28, 40, 6, T.line, 1);
+    text(ctx, '更换出身', mx + 14, ly + 11, mw - 28, 13, T.text, { align: 'center' });
+    ly += 48;
+    buttons.push({ act: 'endHelp', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 38, disabled: false, layer: 'modal' });
+    fillRound(ctx, mx + 14, ly, mw - 28, 38, 6, T.panel2);
+    strokeRound(ctx, mx + 14, ly, mw - 28, 38, 6, T.line, 1);
+    text(ctx, '查看操作手册', mx + 14, ly + 10, mw - 28, 12, T.muted, { align: 'center' });
+    ly += 46;
+    if (adState.mock) {
+      ly += text(ctx, IAA_TEXT.mockBadge, mx + 14, ly, mw - 28, 10, T.amber, { lineHeight: 14 }) + 6;
+    }
+    contentBottom = ly;
   }
   ctx.restore();
   uiState.modalScrollMax = Math.max(0, contentBottom - top - bodyH);

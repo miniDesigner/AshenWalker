@@ -1,5 +1,8 @@
 // 灰烬行者 · 微信小游戏入口桩（业务真相源在 src/）
 // B-0 强制预埋：AUTO_DEBUG=false（提审安全默认）、renderDpr 下限、字体别名层
+// IAA 宿主注入：宿主可在加载本入口前设置 globalThis.ASHEN_AD_CONFIG（真实广告位 ID）
+// 与 globalThis.AshenAdHost（符合 src/ads/AshenAdHost.js 约定的桥对象）；
+// 未注入或仍为 REPLACE_* 占位符时所有广告位禁用，游戏完整可玩，不做伪接入。
 import { createRenderContext } from './src/system/RenderDpr.js';
 import { FontSystem, FONT_DEBUG } from './src/system/FontSystem.js';
 import { CloudClient } from './src/net/CloudClient.js';

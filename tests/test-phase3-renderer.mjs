@@ -161,9 +161,12 @@ test('Phase 3 出身选择：选中高亮可见，确认按钮进入营地', () 
   assert.equal(state.scene, 'camp');
 });
 
-test('Phase 3 未选出身时点击确认按钮给出提示，不进入营地', () => {
+test('Phase 3 默认预选拾荒客；显式清空选中态时点击确认给出提示，不进入营地', () => {
+  const preset = defaultState();
+  assert.equal(preset.selectedOrigin, 'scavenger');
   const state = defaultState();
   state.scene = 'origin';
+  state.selectedOrigin = null;
   const hit = { node: { name: 'bind:originConfirmBtn' } };
   assert.equal(applyHitToState(state, hit), true);
   assert.equal(state.scene, 'origin');
