@@ -3,6 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/game/engine.js';
 
+// 固定随机数，避免随机遭遇/掉落干扰对标断言
+const __origRandom = Math.random;
+test.before(() => { Math.random = () => 0.99; });
+test.after(() => { Math.random = __origRandom; });
+
 test('核心常量与数据规模对标 ashwalker.html', () => {
   assert.equal(E.MAX_DAY, 7);
   assert.equal(E.AP_DAY, 3);

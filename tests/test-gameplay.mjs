@@ -10,6 +10,11 @@ import { ORIGINS } from '../src/game/engine.js';
 import { bindTouchInput } from '../src/system/TouchInput.js';
 import { mockCtx } from './helpers/mock-canvas.mjs';
 
+// 非战斗断言固定随机数，避免随机遭遇/掉落干扰（战斗流程见 test-combat-craft.mjs）
+const __origRandom = Math.random;
+test.before(() => { Math.random = () => 0.99; });
+test.after(() => { Math.random = __origRandom; });
+
 function makeGame(w = 375, h = 812, top = 44, bottom = 812) {
   return new Game({ ctx: mockCtx(), screenWidth: w, screenHeight: h,
     safeArea: { top, bottom }, renderDpr: 3 });
@@ -121,8 +126,13 @@ test('地图弹窗：选择地点 → 前往探索，扣 1 AP 并进入目的地
   game.handleTap(r.ox + (pick.x + pick.w / 2) * r.k, game.safeArea.top + (pick.y + pick.h / 2) * r.k);
   assert.equal(game.uiState.mapSelected, 'hospital');
   tapAct(game, 'mapGo');
+  assert.equal(game.uiState.modal, 'depart');
+  assert.equal(st.ap, ap0, '取消/未确认前不扣资源');
+  assert.equal(st.pack, null);
+  tapAct(game, 'departConfirm');
   assert.equal(game.uiState.modal, null);
   assert.equal(st.ap, ap0 - 1);
+  assert.ok(st.pack && st.pack.weaponId === 'rustyPipe', '确认出发后建立行囊');
   assert.equal(st.ui.stage.type, 'site');
   assert.equal(st.ui.stage.locId, 'hospital');
   assert.equal(st.ui.stage.firstFree, true);

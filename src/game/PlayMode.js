@@ -10,6 +10,9 @@ import { draw, hitTestButtons, VW } from '../ui/GameCanvasUI.js';
 import { readLastOrigin } from '../ui/RuntimeState.js';
 
 const ORIGIN_MAP = { scavenger: 'scav', scav: 'scav', deserter: 'deserter', doctor: 'medic', medic: 'medic' };
+/* V2.2 PATCH BEGIN · 行囊道具中文名 */
+const ITEM_LABEL = { food: '口粮', water: '净水', med: '急救包', bandage: '绷带' };
+/* V2.2 PATCH END */
 
 export function initPlayMode(game) {
   const storage = _wxStorage();
@@ -112,6 +115,12 @@ export function enterPlay(game, originKey = null) {
   game.uiState.adLoading = false;
   game.uiState.deathSource = '';
   game.uiState.pendingDeathSource = '';
+  /* V2.2 / V2.3 PATCH BEGIN */
+  game.uiState.depart = null;
+  game.uiState.merchantConfirm = null;
+  game.uiState.combatScrollY = 0;
+  game.uiState.modalScrollY = 0;
+  /* V2.2 / V2.3 PATCH END */
   game.iaa.syncBanner(null);
   game.render();
   return true;
@@ -135,6 +144,14 @@ export function renderPlay(game) {
   const ui = game.uiState;
   const st = engine.getState();
   if (ui._lastModal !== ui.modal) { ui._lastModal = ui.modal; ui.modalScrollY = 0; }
+  /* V2.2 / V2.3 PATCH BEGIN · 进入黑市舞台时重置面板滚动与确认浮层 */
+  const stageKey = st && st.ui && st.ui.stage ? `${st.ui.stage.type}:${st.ui.stage.locId || ''}` : '';
+  if (ui._lastStage !== stageKey) {
+    ui._lastStage = stageKey;
+    if (stageKey.startsWith('merchant')) { ui.modalScrollY = 0; ui.merchantConfirm = null; }
+  }
+  if (!st || !st.combat) ui.combatScrollY = 0;
+  /* V2.2 / V2.3 PATCH END */
   game.engineState = st;
   ui.iaa = game.iaa;
   ui.iaaState.mock = game.iaa.mock;
@@ -187,6 +204,25 @@ export function handlePlayTap(game, clientX, clientY) {
 export function handlePlayDrag(game, dy) {
   const ui = game.uiState;
   if (ui.adLoading || game.iaa.busy) return false;
+  /* V2.2 / V2.3 PATCH BEGIN · 战斗弹窗与黑市面板滚动 */
+  const st = game.engineState || engine.getState();
+  if (st && st.combat) {
+    const max = ui.combatScrollMax || 0;
+    if (!max) return false;
+    const before = ui.combatScrollY || 0;
+    ui.combatScrollY = Math.max(0, Math.min(max, before - dy / game.adapt.k));
+    if (ui.combatScrollY !== before) { game.render(); return true; }
+    return false;
+  }
+  if (st && st.ui && st.ui.stage && st.ui.stage.type === 'merchant') {
+    const max = ui.modalScrollMax || 0;
+    if (!max) return false;
+    const before = ui.modalScrollY || 0;
+    ui.modalScrollY = Math.max(0, Math.min(max, before - dy / game.adapt.k));
+    if (ui.modalScrollY !== before) { game.render(); return true; }
+    return false;
+  }
+  /* V2.2 / V2.3 PATCH END */
   if (ui.modal) {
     const max = ui.modalScrollMax || 0;
     if (!max) return false;
@@ -261,6 +297,10 @@ async function _handleReplay(game) {
   ui.scrollY = 0;
   ui.deathSource = '';
   ui.pendingDeathSource = '';
+  ui.depart = null;
+  ui.merchantConfirm = null;
+  ui.combatScrollY = 0;
+  ui.modalScrollY = 0;
   ui.iaaState.supplyClaimed = false;
   game.render();
 }
@@ -322,11 +362,159 @@ function dispatchAction(game, btn) {
   if (act === 'log') { ui.modal = 'log'; game.render(); return; }
   if (act === 'help') { ui.modal = 'help'; game.render(); return; }
   if (act === 'mapSelect') { ui.mapSelected = btn.locId; game.render(); return; }
-  if (act === 'mapGo') { ui.modal = null; engine.doExplore(btn.locId); ui.scrollY = 0; game.render(); return; }
+  if (act === 'mapGo') {
+    /* V2.2 PATCH BEGIN · 地图「前往」先打开出发准备，确认后才扣行动点 */
+    ui.modal = 'depart';
+    ui.depart = engine.recommendedSelection(engine.getState(), btn.locId);
+    ui.modalScrollY = 0;
+    game.render();
+    return;
+    /* V2.2 PATCH END */
+  }
   /* SITE PATCH BEGIN */
-  if (act === 'sitePoint') { engine.chooseSitePoint(btn.pointId); ui.scrollY = 0; game.render(); return; }
+  if (act === 'sitePoint') {
+    engine.chooseSitePoint(btn.pointId);
+    ui.scrollY = 0;
+    ui.modalScrollY = 0;
+    ui.merchantConfirm = null;
+    game.render();
+    return;
+  }
   if (act === 'siteLeave') { engine.leaveSite(); ui.scrollY = 0; game.render(); return; }
   /* SITE PATCH END */
+
+  /* V2.2 PATCH BEGIN · 出发准备 / 工作台合成 */
+  if (act === 'departWeapon') {
+    if (ui.depart) ui.depart.weaponId = btn.weaponId;
+    game.render();
+    return;
+  }
+  if (act === 'departItemAdd' || act === 'departItemSub') {
+    const d = ui.depart;
+    if (!d || !btn.key) return;
+    const st = engine.getState();
+    const cur = Math.max(0, Math.floor(Number(d.items[btn.key]) || 0));
+    if (act === 'departItemAdd') {
+      if (engine.selectionTotal(d.items) >= 3) { showToast(game, '行囊只有 3 格：请先减少其他道具。'); return; }
+      const stock = Math.max(0, Math.floor(Number(st[btn.key]) || 0));
+      if (cur >= stock) { showToast(game, `仓库里的${ITEM_LABEL[btn.key] || btn.key}不够了。`); return; }
+      d.items[btn.key] = cur + 1;
+    } else {
+      d.items[btn.key] = Math.max(0, cur - 1);
+    }
+    game.render();
+    return;
+  }
+  if (act === 'departReset') {
+    if (ui.depart) ui.depart = engine.recommendedSelection(engine.getState(), ui.depart.locId);
+    game.render();
+    return;
+  }
+  if (act === 'departCancel') {
+    ui.modal = 'map';
+    ui.modalScrollY = 0;
+    game.render();
+    return;
+  }
+  if (act === 'departConfirm') {
+    if (!ui.depart) return;
+    const r = engine.confirmDeparture(ui.depart);
+    if (r.ok) {
+      ui.modal = null;
+      ui.depart = null;
+      ui.scrollY = 0;
+      ui.modalScrollY = 0;
+      game.render();
+    } else {
+      showToast(game, r.reason || '无法出发。');
+    }
+    return;
+  }
+  if (act === 'craftMenu') { ui.modal = 'craft'; ui.modalScrollY = 0; game.render(); return; }
+  if (act === 'craftWeapon') {
+    const r = engine.craftWeapon(btn.weaponId);
+    if (!r.ok && r.reason) showToast(game, r.reason);
+    else game.render();
+    return;
+  }
+  /* V2.2 PATCH END */
+
+  /* V2.2 PATCH BEGIN · 二级战斗弹窗动作 */
+  if (act === 'combatAttack' || act === 'combatFist') {
+    const r = engine.combatAttack(act === 'combatFist');
+    if (!r.ok && r.reason) { showToast(game, r.reason); return; }
+    if (engine.getState().combat) ui.combatScrollY = 0;
+    game.render();
+    return;
+  }
+  if (act === 'combatHealMed' || act === 'combatHealBandage') {
+    const r = engine.combatHeal(act === 'combatHealMed' ? 'med' : 'bandage');
+    if (!r.ok && r.reason) { showToast(game, r.reason); return; }
+    if (engine.getState().combat) ui.combatScrollY = 0;
+    game.render();
+    return;
+  }
+  if (act === 'combatRetreat') {
+    const r = engine.combatRetreat();
+    if (!r.ok && r.reason) { showToast(game, r.reason); return; }
+    if (engine.getState().combat) ui.combatScrollY = 0;
+    game.render();
+    return;
+  }
+  if (act === 'combatClose') {
+    engine.closeCombat();
+    ui.combatScrollY = 0;
+    ui.scrollY = 0;
+    game.render();
+    return;
+  }
+  /* V2.2 PATCH END */
+
+  /* V2.3 PATCH BEGIN · 黑市商人交易面板动作 */
+  if (act === 'closeMerchant') {
+    ui.merchantConfirm = null;
+    ui.modalScrollY = 0;
+    ui.scrollY = 0;
+    engine.closeMerchant();
+    game.render();
+    return;
+  }
+  if (act === 'merchantBuyItem') {
+    const r = engine.buyItem(btn.key);
+    showToast(game, r.ok ? `买入成功（−${r.price} 瓶盖）。` : (r.reason || '无法购买。'));
+    return;
+  }
+  if (act === 'merchantSellItem') {
+    const r = engine.sellItem(btn.key);
+    showToast(game, r.ok ? `卖出成功（+${r.price} 瓶盖）。` : (r.reason || '无法卖出。'));
+    return;
+  }
+  if (act === 'merchantBuyWeapon') {
+    const r = engine.buyWeapon(btn.weaponId);
+    showToast(game, r.ok ? `武器已入库（−${r.price} 瓶盖）。` : (r.reason || '无法购买。'));
+    return;
+  }
+  if (act === 'merchantSellWeapon') {
+    const st = engine.getState();
+    const stt = engine.weaponSellStatus(st, btn.weaponId);
+    if (!stt.canSell) { showToast(game, stt.reason || '无法卖出。'); return; }
+    if (stt.needsConfirm) {
+      ui.merchantConfirm = { weaponId: btn.weaponId };
+      game.render();
+      return;
+    }
+    const r = engine.sellWeapon(btn.weaponId);
+    showToast(game, r.ok ? `已卖出「${stt.name}」（+${r.price} 瓶盖）。` : (r.reason || '无法卖出。'));
+    return;
+  }
+  if (act === 'merchantCancelSell') { ui.merchantConfirm = null; game.render(); return; }
+  if (act === 'merchantConfirmSell') {
+    ui.merchantConfirm = null;
+    const r = engine.sellWeapon(btn.weaponId);
+    showToast(game, r.ok ? `已卖出（+${r.price} 瓶盖）。` : (r.reason || '无法卖出。'));
+    return;
+  }
+  /* V2.3 PATCH END */
 
   switch (act) {
     case 'explore': ui.modal = 'map'; ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id; break;
@@ -335,7 +523,12 @@ function dispatchAction(game, btn) {
     case 'water': engine.doGatherWater(); break;
     case 'rest': engine.doRest(); break;
     case 'prep': engine.doPrep(); break;
-    case 'choice': engine.chooseEventOption(btn.index); break;
+    case 'choice': {
+      engine.chooseEventOption(btn.index);
+      const stc = engine.getState();
+      if (stc && stc.combat) ui.combatScrollY = 0;
+      break;
+    }
     case 'continue': engine.handleContinue(); break;
     case 'enterNight': engine.enterNight(); break;
     case 'wall': case 'bench': case 'collector': case 'tower': engine.doBuild(act); break;
@@ -347,6 +540,7 @@ function dispatchAction(game, btn) {
     case 'quickEat': engine.quickUse('eat'); break;
     case 'quickDrink': engine.quickUse('drink'); break;
     case 'quickHeal': engine.quickUse('heal'); break;
+    case 'quickBandage': engine.quickUse('bandage'); break;
     default: break;
   }
   ui.scrollY = 0;

@@ -2,7 +2,11 @@
  * 从对标 HTML（ashwalker.html）抽取核心数据与规则引擎，生成 ESM 模块 src/game/engine.js。
  * 用法：node tools/sync-engine.mjs [源HTML路径]
  * 只做运行环境适配（localStorage / toast / render / hideMap / showEnd 注入 hooks），
- * 并叠加两组增量补丁：IAA 广告化补丁（V3.0）、地点深入探索补丁（V2.1）。
+ * 并叠加增量补丁：
+ *   - IAA 广告化补丁（V3.0，5 处）
+ *   - 地点深入探索补丁（V2.1，12 处）
+ *   - 随机遭遇 / 武器合成 / 出发准备 / 行囊 / 绷带补丁（V2.2 + V2.3）
+ *   - 黑市商人阶段补丁（V2.3）
  * 30 段原有事件、90 个选项、144 条结果分支与所有数值公式保持与源 HTML 100% 对标。
  */
 import fs from 'node:fs';
@@ -29,6 +33,10 @@ const HEADER = `/**
 /* SITE PATCH BEGIN · 地点深入探索（V2.1） */
 import * as SITE from './site-engine.js';
 /* SITE PATCH END */
+/* V2.2 PATCH BEGIN · 随机遭遇 / 武器合成 / 出发准备（V2.2）与黑市商人（V2.3） */
+import * as EXP from './expedition-engine.js';
+import * as MER from './merchant-engine.js';
+/* V2.2 PATCH END */
 const memoryStore = new Map();
 export const ENGINE_HOOKS = {
   storage: {
@@ -66,9 +74,29 @@ const EXPORTS = `
 const {
   sitePointsOf, allSitePoints, sitePointById, locSiteSeenCount, locSiteTotal, locSiteComplete,
   totalSiteCount, totalSiteSeenCount, buildResourceEvent, chooseSitePoint, continueSite,
-  leaveSite, siteResultOptions
+  leaveSite, siteResultOptions, locRegularTotal, hasMerchantPoint, locCanEnter
 } = SITE;
 /* SITE PATCH END */
+
+/* V2.2 PATCH BEGIN · 行囊 / 合成 / 战斗 / 黑市 规则函数透传 */
+const {
+  WEAPONS, WEAPON_ORDER, CRAFTABLE, CRAFT_RECIPE, MATERIAL_LABELS, MATERIAL_CAPS,
+  BLUEPRINTS, BLUEPRINT_ORDER, MATERIAL_POOLS, ENEMIES, ENEMY_POOLS,
+  weaponById, ownedWeapons, equippedWeaponId, bestOwnedWeapon, avail, returnPack, ensurePack,
+  recommendedSelection, selectionTotal, departureInfo, confirmDeparture,
+  recipeRows, recipeText, recipeMissingText, craftStatus, craftList, blueprintList, hasBlueprint,
+  blueprintCount, craftWeapon, grantPointExtras, rollEnemy, startCombat, rollEncounter,
+  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
+  loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY, ownsWeapon, weaponPower, bandageHealAmount,
+  encounterChance, retreatChance
+} = EXP;
+const {
+  merchantPoint, isMerchantPoint, hasMerchant, syncMerchantDay, openMerchant, closeMerchant,
+  itemBuyStatus, buyItem, itemHeld, itemSellStatus, sellItem,
+  weaponBuyStatus, buyWeapon, weaponSellStatus, sellWeapon, merchantView,
+  MERCHANT_ID, MERCHANT_LOC
+} = MER;
+/* V2.2 PATCH END */
 
 /* ---------- ESM exports ---------- */
 export {
@@ -86,8 +114,23 @@ export {
   /* SITE PATCH BEGIN · V2.1 地点深入探索 */
   sitePointsOf, allSitePoints, sitePointById, locSiteSeenCount, locSiteTotal, locSiteComplete,
   totalSiteCount, totalSiteSeenCount, buildResourceEvent, chooseSitePoint, continueSite,
-  leaveSite, siteResultOptions
+  leaveSite, siteResultOptions, locRegularTotal, hasMerchantPoint, locCanEnter,
   /* SITE PATCH END */
+  /* V2.2 PATCH BEGIN · V2.2 战斗 / 合成 / 行囊 + V2.3 黑市 / 绷带 */
+  WEAPONS, WEAPON_ORDER, CRAFTABLE, CRAFT_RECIPE, MATERIAL_LABELS, MATERIAL_CAPS,
+  BLUEPRINTS, BLUEPRINT_ORDER, MATERIAL_POOLS, ENEMIES, ENEMY_POOLS,
+  weaponById, ownedWeapons, equippedWeaponId, bestOwnedWeapon, ownsWeapon,
+  avail, returnPack, ensurePack, recommendedSelection, selectionTotal, departureInfo, confirmDeparture,
+  recipeRows, recipeText, recipeMissingText, craftStatus, craftList, blueprintList, hasBlueprint,
+  blueprintCount, craftWeapon, grantPointExtras, rollEnemy, startCombat, rollEncounter,
+  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
+  weaponPower, bandageHealAmount, loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY,
+  encounterChance, retreatChance,
+  merchantPoint, isMerchantPoint, hasMerchant, syncMerchantDay, openMerchant, closeMerchant,
+  itemBuyStatus, buyItem, itemHeld, itemSellStatus, sellItem,
+  weaponBuyStatus, buyWeapon, weaponSellStatus, sellWeapon, merchantView,
+  MERCHANT_ID, MERCHANT_LOC
+  /* V2.2 PATCH END */
 };
 
 export function getState() { return state; }
@@ -104,6 +147,16 @@ SITE.initSiteEngine({
 });
 export { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from './site-data.js';
 /* SITE PATCH END */
+
+/* V2.2 PATCH BEGIN · 注入 V2.2 / V2.3 规则引擎内部依赖 */
+EXP.initExpeditionEngine({
+  ENGINE_HOOKS, getState, getOrigin, locationById, getWeather, applyEffects, energyCost,
+  addLog, saveGame, finishGame, randInt, clamp, doExplore,
+  locSiteComplete: SITE.locSiteComplete, hasMerchant
+});
+MER.initMerchantEngine({ ENGINE_HOOKS, getState, addLog, saveGame, applyEffects });
+export { EXP, MER };
+/* V2.2 PATCH END */
 `;
 
 // 仅替换运行环境依赖，其余原样保留
@@ -276,8 +329,303 @@ function applySitePatches(src) {
   return out;
 }
 
+/**
+ * V2.2 / V2.3 补丁：随机遭遇战斗、武器图纸合成、出发准备与行囊、绷带、黑市。
+ * 只叠加新系统与资源容器口径，不改 30 段原事件、夜袭、营地与评分公式。
+ */
+function applyV22Patches(src) {
+  const patches = [
+    // 1) 资源标签：废料显示统一为废铁；新增 绷带 / 武器零件 / 铁管 / 木头
+    [
+      `const FX_LABEL = {
+  hp: '生命', satiety: '饱食', hydration: '水分',
+  food: '口粮', water: '净水', med: '急救包', ammo: '9mm',
+  scrap: '废料', parts: '元件', caps: '瓶盖', wall: '围墙', ap: '行动点'
+};
+const FX_ORDER = ['hp', 'satiety', 'hydration', 'food', 'water', 'med', 'ammo', 'scrap', 'parts', 'caps', 'wall', 'ap'];
+const KIT_LABELS = { food: '口粮', water: '净水', med: '急救包', ammo: '9mm', scrap: '废料', parts: '元件', caps: '瓶盖' };`,
+      `/* V2.2 PATCH BEGIN · 新资源标签（废铁=原废料 scrap；新增 绷带 / 武器零件 / 铁管 / 木头） */
+const FX_LABEL = {
+  hp: '生命', satiety: '饱食', hydration: '水分',
+  food: '口粮', water: '净水', med: '急救包', bandage: '绷带', ammo: '9mm',
+  scrap: '废铁', parts: '元件', weaponParts: '武器零件', pipe: '铁管', wood: '木头',
+  caps: '瓶盖', wall: '围墙', ap: '行动点'
+};
+const FX_ORDER = ['hp', 'satiety', 'hydration', 'food', 'water', 'med', 'bandage', 'ammo', 'scrap', 'parts', 'weaponParts', 'pipe', 'wood', 'caps', 'wall', 'ap'];
+const KIT_LABELS = { food: '口粮', water: '净水', med: '急救包', bandage: '绷带', ammo: '9mm', scrap: '废铁', parts: '元件', weaponParts: '武器零件', pipe: '铁管', wood: '木头', caps: '瓶盖' };
+/* V2.2 PATCH END */`
+    ],
+    // 2) createState 新字段
+    [
+      `    wall: 0,
+    modules: { bench: false, collector: false, tower: false },
+    prepBonus: 0,
+    visited: {},`,
+      `    wall: 0,
+    /* V2.2 PATCH BEGIN · 武器库 / 制作材料 / 绷带 / 行囊 / 战斗 / 黑市（旧存档缺失走 loadGame 默认） */
+    bandage: 0,
+    craft: { weaponParts: 0, pipe: 0, wood: 0 },
+    weapons: ['rustyPipe'],
+    pack: null,
+    combat: null,
+    merchant: { day: 0, bought: {} },
+    /* V2.2 PATCH END */
+    modules: { bench: false, collector: false, tower: false },
+    prepBonus: 0,
+    visited: {},`
+    ],
+    // 3) saveGame：回到营地（stage=camp）时行囊自动归库
+    [
+      `function saveGame() {
+  if (!state || state.over) return false;
+  try { ENGINE_HOOKS.storage.setItem(SAVE_KEY, JSON.stringify(state)); return true; }`,
+      `function saveGame() {
+  if (!state || state.over) return false;
+  /* V2.2 PATCH BEGIN · 回到营地（stage=camp）时行囊自动归库并清空（V2.2 §4.3-4） */
+  if (state.pack && state.ui && state.ui.stage && state.ui.stage.type === 'camp') returnPack(state);
+  /* V2.2 PATCH END */
+  try { ENGINE_HOOKS.storage.setItem(SAVE_KEY, JSON.stringify(state)); return true; }`
+    ],
+    // 4) loadGame：旧存档字段默认 + 行囊/战斗/黑市归一化 + 旧存档行囊兜底
+    [
+      `    s.wall = Math.round(clamp(Number(s.wall) || 0, 0, WALL_MAX));`,
+      `    /* V2.2 PATCH BEGIN · 旧存档兼容：武器库 / 材料 / 绷带 / 行囊 / 战斗 / 黑市 */
+    s.bandage = Math.floor(clamp(Number(s.bandage) || 0, 0, 9));
+    const rawCraft = s.craft && typeof s.craft === 'object' ? s.craft : {};
+    s.craft = {
+      weaponParts: Math.floor(clamp(Number(rawCraft.weaponParts) || 0, 0, 30)),
+      pipe: Math.floor(clamp(Number(rawCraft.pipe) || 0, 0, 99)),
+      wood: Math.floor(clamp(Number(rawCraft.wood) || 0, 0, 99))
+    };
+    const rawWeapons = Array.isArray(s.weapons) ? s.weapons.filter(id => WEAPONS[id] && id !== 'fists') : null;
+    s.weapons = rawWeapons ? Array.from(new Set(rawWeapons)) : ['rustyPipe'];
+    s.pack = s.pack && typeof s.pack === 'object' ? {
+      weaponId: s.weapons.includes(s.pack.weaponId) ? s.pack.weaponId : (s.pack.weaponId === 'fists' ? 'fists' : 'rustyPipe'),
+      food: Math.floor(clamp(Number(s.pack.food) || 0, 0, 9)),
+      water: Math.floor(clamp(Number(s.pack.water) || 0, 0, 9)),
+      med: Math.floor(clamp(Number(s.pack.med) || 0, 0, 5)),
+      bandage: Math.floor(clamp(Number(s.pack.bandage) || 0, 0, 9))
+    } : null;
+    s.combat = s.combat && typeof s.combat === 'object' && ENEMIES[s.combat.enemyId] && stage.type === 'result' ? {
+      enemyId: s.combat.enemyId,
+      danger: Math.max(1, Math.min(5, Math.floor(Number(s.combat.danger) || 1))),
+      enemyHp: Math.max(0, Math.floor(Number(s.combat.enemyHp) || 0)),
+      maxHp: Math.max(1, Math.floor(Number(s.combat.maxHp) || ENEMIES[s.combat.enemyId].hp)),
+      stage: ['fight', 'victory', 'retreat'].includes(s.combat.stage) ? s.combat.stage : 'fight',
+      round: Math.max(1, Math.floor(Number(s.combat.round) || 1)),
+      log: Array.isArray(s.combat.log) ? s.combat.log.slice(-40).map(x => String(x)) : [],
+      loot: Array.isArray(s.combat.loot) ? s.combat.loot.map(x => String(x)) : []
+    } : null;
+    if (s.combat && s.combat.stage === 'fight' && s.combat.enemyHp <= 0) s.combat = null;
+    const rawM = s.merchant && typeof s.merchant === 'object' ? s.merchant : {};
+    s.merchant = {
+      day: Math.max(0, Math.floor(Number(rawM.day) || 0)),
+      bought: rawM.bought && typeof rawM.bought === 'object' ? rawM.bought : {}
+    };
+    if (s.pack && stage.type === 'camp') returnPack(s);
+    /* 旧存档停在外出阶段但缺行囊：整体并入行囊（数量不变） */
+    ensurePack(s);
+    /* V2.2 PATCH END */
+    s.wall = Math.round(clamp(Number(s.wall) || 0, 0, WALL_MAX));`
+    ],
+    // 5) applyEffects：行囊 / 材料容器感知 + 新字段上限
+    [
+      `  for (const k of FX_ORDER) {
+    if (!(k in fx)) continue;
+    const amt = fx[k];
+    if (!amt) continue;
+    const before = state[k];
+    let after = before + amt;
+    if (k === 'hp') after = clamp(after, 0, state.maxHp);
+    else if (k === 'satiety' || k === 'hydration') after = clamp(after, 0, 100);
+    else if (k === 'wall') after = clamp(after, 0, WALL_MAX);
+    else if (k === 'ap') after = Math.max(0, after);
+    else if (k === 'food' || k === 'water') after = clamp(after, 0, 9);
+    else if (k === 'med') after = clamp(after, 0, 5);
+    else if (k === 'ammo') after = clamp(after, 0, 30);
+    else if (k === 'scrap' || k === 'parts') after = clamp(after, 0, 99);
+    else if (k === 'caps') after = clamp(after, 0, 999);
+    after = Math.round(after);
+    state[k] = after;`,
+      `  for (const k of FX_ORDER) {
+    if (!(k in fx)) continue;
+    const amt = fx[k];
+    if (!amt) continue;
+    /* V2.2 PATCH BEGIN · 野外补给写入行囊；制作材料写入 state.craft；其余写 state */
+    let container = state;
+    let before;
+    if (k === 'weaponParts' || k === 'pipe' || k === 'wood') {
+      container = state.craft;
+      before = Number(container[k]) || 0;
+    } else if (state.pack && (k === 'food' || k === 'water' || k === 'med' || k === 'bandage')) {
+      container = state.pack;
+      before = Number(container[k]) || 0;
+    } else {
+      before = state[k];
+    }
+    let after = before + amt;
+    if (k === 'hp') after = clamp(after, 0, state.maxHp);
+    else if (k === 'satiety' || k === 'hydration') after = clamp(after, 0, 100);
+    else if (k === 'wall') after = clamp(after, 0, WALL_MAX);
+    else if (k === 'ap') after = Math.max(0, after);
+    else if (k === 'food' || k === 'water' || k === 'bandage') after = clamp(after, 0, 9);
+    else if (k === 'med') after = clamp(after, 0, 5);
+    else if (k === 'ammo') after = clamp(after, 0, 30);
+    else if (k === 'scrap' || k === 'parts' || k === 'pipe' || k === 'wood') after = clamp(after, 0, 99);
+    else if (k === 'weaponParts') after = clamp(after, 0, 30);
+    else if (k === 'caps') after = clamp(after, 0, 999);
+    after = Math.round(after);
+    container[k] = after;
+    /* V2.2 PATCH END */`
+    ],
+    // 6) chooseEventOption：完成点位后的图纸 / 材料池奖励与随机遭遇
+    [
+      `  if (state.hp <= 0) { finishGame('dead', res.death || \`倒在了「\${ev.title}」的搜索里\`); return; }
+  const loc = ev.locId ? locationById(ev.locId) : null;`,
+      `  if (state.hp <= 0) { finishGame('dead', res.death || \`倒在了「\${ev.title}」的搜索里\`); return; }
+  /* V2.2 PATCH BEGIN · 固定图纸点必得 / 资源点深入材料池（先于结算展示） */
+  const extra = grantPointExtras(ev, index, picked);
+  /* V2.2 PATCH END */
+  const loc = ev.locId ? locationById(ev.locId) : null;`
+    ],
+    [
+      `  showResult({
+    kind: res.kind, stamp: res.stamp || ev.stamp,
+    eyebrow,
+    title: res.title, text: res.text, chips: applied.chips
+  }, {
+    next: siteOpts ? siteOpts.next : 'camp',`,
+      `  showResult({
+    kind: res.kind, stamp: res.stamp || ev.stamp,
+    eyebrow,
+    title: res.title, text: res.text, /* V2.2 PATCH BEGIN */ chips: [...applied.chips, ...extra.chips] /* V2.2 PATCH END */
+  }, {
+    next: siteOpts ? siteOpts.next : 'camp',`
+    ],
+    [
+      `    sitePointId: ev.sitePointId || ''
+  });
+  /* SITE PATCH END */
+  saveGame(); ENGINE_HOOKS.render();
+}`,
+      `    sitePointId: ev.sitePointId || ''
+  });
+  /* SITE PATCH END */
+  /* V2.2 PATCH BEGIN · 完成点位后按危险度掷随机遭遇（离开未完成不掷；AP=0 也先处理战斗） */
+  if (!opt.leave) rollEncounter(ev);
+  /* V2.2 PATCH END */
+  saveGame(); ENGINE_HOOKS.render();
+}`
+    ],
+    // 7) quickUse：行囊口径 + 绷带
+    [
+      `function quickUse(kind) {
+  if (!state || state.over) return;
+  let line = '';
+  if (kind === 'eat') {
+    if (state.food < 1) { ENGINE_HOOKS.toast('口粮袋已经空了。可以白天“就近搜寻”，或者去外面碰碰运气。'); return; }
+    if (state.satiety >= 100) { ENGINE_HOOKS.toast('胃里已经装不下了。'); return; }
+    const applied = applyEffects({ food: -1, satiety: 30 });
+    line = '你撕开一袋压缩口粮，把它硬咽了下去。' + applied.chips.map(c => c.text).join('、') + '。';
+  } else if (kind === 'drink') {
+    if (state.water < 1) { ENGINE_HOOKS.toast('净水瓶已经空了。白天可以去“收集净水”，记得留一点行动点。'); return; }
+    if (state.hydration >= 100) { ENGINE_HOOKS.toast('你已经喝不下了。'); return; }
+    const applied = applyEffects({ water: -1, hydration: 35 });
+    line = '你拧开瓶盖，小口小口地把水喝下去。' + applied.chips.map(c => c.text).join('、') + '。';
+  } else if (kind === 'heal') {
+    if (state.med < 1) { ENGINE_HOOKS.toast('急救包已经用完了。也许诊所能找到，或者建工作台自己做。'); return; }
+    if (state.hp >= state.maxHp) { ENGINE_HOOKS.toast('你现在没有需要包扎的伤口。'); return; }
+    const heal = 30 + (getOrigin().bonus.heal || 0);
+    const applied = applyEffects({ med: -1, hp: heal });
+    line = '你用酒精冲了伤口，把敷料缠紧。' + applied.chips.map(c => c.text).join('、') + '。';
+  } else {
+    return;
+  }
+  addLog(line, 'good');
+  saveGame(); ENGINE_HOOKS.render();
+}`,
+      `function quickUse(kind) {
+  if (!state || state.over) return;
+  let line = '';
+  /* V2.2 PATCH BEGIN · 野外只读行囊；新增绷带（缠绷带与包扎分开） */
+  const outdoor = Boolean(state.pack);
+  if (kind === 'eat') {
+    if (avail(state, 'food') < 1) { ENGINE_HOOKS.toast(outdoor ? '行囊里没有口粮了。野外只能靠随身携带的，回营地才能取仓库的存粮。' : '口粮袋已经空了。可以白天“就近搜寻”，或者去外面碰碰运气。'); return; }
+    if (state.satiety >= 100) { ENGINE_HOOKS.toast('胃里已经装不下了。'); return; }
+    const applied = applyEffects({ food: -1, satiety: 30 });
+    line = '你撕开一袋压缩口粮，把它硬咽了下去。' + applied.chips.map(c => c.text).join('、') + '。';
+  } else if (kind === 'drink') {
+    if (avail(state, 'water') < 1) { ENGINE_HOOKS.toast(outdoor ? '行囊里的净水喝完了。野外只能靠行囊，回营地才能取仓库的水。' : '净水瓶已经空了。白天可以去“收集净水”，记得留一点行动点。'); return; }
+    if (state.hydration >= 100) { ENGINE_HOOKS.toast('你已经喝不下了。'); return; }
+    const applied = applyEffects({ water: -1, hydration: 35 });
+    line = '你拧开瓶盖，小口小口地把水喝下去。' + applied.chips.map(c => c.text).join('、') + '。';
+  } else if (kind === 'heal') {
+    if (avail(state, 'med') < 1) { ENGINE_HOOKS.toast(outdoor ? '行囊里没有急救包。野外只能用随身携带的，或回营地再包扎。' : '急救包已经用完了。也许诊所能找到，或者建工作台自己做。'); return; }
+    if (state.hp >= state.maxHp) { ENGINE_HOOKS.toast('你现在没有需要包扎的伤口。'); return; }
+    const heal = 30 + (getOrigin().bonus.heal || 0);
+    const applied = applyEffects({ med: -1, hp: heal });
+    line = '你用酒精冲了伤口，把敷料缠紧。' + applied.chips.map(c => c.text).join('、') + '。';
+  } else if (kind === 'bandage') {
+    if (avail(state, 'bandage') < 1) { ENGINE_HOOKS.toast(outdoor ? '行囊里没有绷带。黑市有卖，或回营地取仓库的。' : '绷带用完了。可以去 B4 黑市买一些。'); return; }
+    if (state.hp >= state.maxHp) { ENGINE_HOOKS.toast('你现在没有需要缠绷带的伤口。'); return; }
+    const heal = bandageHealAmount(state);
+    const applied = applyEffects({ bandage: -1, hp: heal });
+    line = '你把绷带一圈圈缠紧，血慢慢止住了。' + applied.chips.map(c => c.text).join('、') + '。';
+  } else {
+    return;
+  }
+  /* V2.2 PATCH END */
+  addLog(line, 'good');
+  saveGame(); ENGINE_HOOKS.render();
+}`
+    ],
+    // 8) 黑市阶段加入白昼阶段校验与 handleContinue
+    [
+      `    if (stage.type === 'site' && (!LOCATIONS.some(l => l.id === stage.locId) || s.phase !== 'day')) stage = { type: 'camp' };\n    if (stage.type === 'site') stage.firstFree = Boolean(stage.firstFree);`,
+      `    if (stage.type === 'site' && (!LOCATIONS.some(l => l.id === stage.locId) || s.phase !== 'day')) stage = { type: 'camp' };\n    if (stage.type === 'site') stage.firstFree = Boolean(stage.firstFree);\n    /* V2.3 PATCH BEGIN · 黑市交易阶段（仅 B4 帮派营地、白昼） */\n    if (stage.type === 'merchant' && (stage.locId !== 'gang' || s.phase !== 'day')) stage = { type: 'camp' };\n    /* V2.3 PATCH END */`
+    ],
+    [
+      `    if (!['camp', 'dusk', 'site', 'event', 'result', 'raid'].includes(stage.type)) stage = { type: 'camp' };`,
+      `    if (!['camp', 'dusk', 'site', 'event', 'result', 'raid', 'merchant'].includes(stage.type)) stage = { type: 'camp' };`
+    ],
+    [
+      `      if (!['camp', 'site', 'event', 'result'].includes(stage.type)) stage = { type: 'camp' };\n      /* SITE PATCH END */`,
+      `      /* V2.3 PATCH BEGIN · 白昼允许 merchant 阶段 */\n      if (!['camp', 'site', 'event', 'result', 'merchant'].includes(stage.type)) stage = { type: 'camp' };\n      /* V2.3 PATCH END */\n      /* SITE PATCH END */`
+    ],
+    [
+      `    /* SITE PATCH BEGIN */
+    if (stage.type === 'site') { SITE.leaveSite(); return; }
+    /* SITE PATCH END */
+    // 兜底面板/未知舞台：回到当前阶段应有的界面，而不是留下没有出口的文字。`,
+      `    /* SITE PATCH BEGIN */
+    if (stage.type === 'site') { SITE.leaveSite(); return; }
+    /* SITE PATCH END */
+    /* V2.3 PATCH BEGIN */
+    if (stage.type === 'merchant') { closeMerchant(); return; }
+    /* V2.3 PATCH END */
+    // 兜底面板/未知舞台：回到当前阶段应有的界面，而不是留下没有出口的文字。`
+    ],
+    // 9) 文案：废料 → 废铁（界面统一显示名）
+    [
+      `    if (state.scrap < cost) { ENGINE_HOOKS.toast(\`废料不足：修这段墙需要 \${cost} 份废料。\`); return; }`,
+      `    if (state.scrap < cost) { ENGINE_HOOKS.toast(\`废铁不足：修这段墙需要 \${cost} 份废铁。\`); return; }`
+    ],
+    [
+      `  if (state.parts < 2 || state.scrap < 1) { ENGINE_HOOKS.toast('材料不足：制作急救包需要 2 份元件和 1 份废料。'); return; }`,
+      `  if (state.parts < 2 || state.scrap < 1) { ENGINE_HOOKS.toast('材料不足：制作急救包需要 2 份元件和 1 份废铁。'); return; }`
+    ]
+  ];
+  let out = src;
+  for (const [from, to] of patches) {
+    if (!out.includes(from)) throw new Error(`sync-engine: V2.2 补丁未命中，需人工核对源 HTML：${from.slice(0, 90)}`);
+    out = out.replace(from, to);
+  }
+  return out;
+}
+
 body = applyIaaPatches(body);
 body = applySitePatches(body);
+body = applyV22Patches(body);
 const output = HEADER + body + EXPORTS;
 fs.writeFileSync(OUT, output, 'utf8');
-console.log(`sync-engine: ${lines.length} 行源 HTML → ${OUT} (${output.split('\n').length} 行) + IAA 补丁 5 处 + SITE 补丁 12 处 + HEADER hooks`);
+console.log(`sync-engine: ${lines.length} 行源 HTML → ${OUT} (${output.split('\n').length} 行) + IAA 补丁 5 处 + SITE 补丁 12 处 + V2.2/V2.3 补丁 + HEADER hooks`);

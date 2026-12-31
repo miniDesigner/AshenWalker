@@ -1,4 +1,4 @@
-// V2.1 地点深入探索守护：108 点位数据、AP 首点/后续边界、存档兼容、UI 联动与 IAA 协同
+// V2.1/V2.3 地点深入探索守护：109 点位数据（含 B4 黑市）、AP 首点/后续边界、存档兼容、UI 联动与 IAA 协同
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/game/engine.js';
@@ -6,6 +6,11 @@ import { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from '../src/game/site-d
 import { Game } from '../src/game/Game.js';
 import { grantEnergyAd } from '../src/game/engine-iaa.js';
 import { mockCtx } from './helpers/mock-canvas.mjs';
+
+// 非战斗断言固定随机数，避免随机遭遇打断流程（遭遇/战斗由 test-combat-craft.mjs 精确控制）
+const __origRandom = Math.random;
+test.before(() => { Math.random = () => 0.99; });
+test.after(() => { Math.random = __origRandom; });
 
 function memoryEngine() {
   const store = new Map();
@@ -46,23 +51,31 @@ function tapAct(game, act, pointId = null) {
   return hit;
 }
 
-test('数据：14 地点 108 个探索点，每地点 = 5 + 危险度；30 剧情点 + 78 资源点唯一', () => {
+test('数据：14 地点 109 个探索点（B4 为 9 常规 + 1 黑市），常规点 = 5 + 危险度；30 剧情点 + 78 资源点 + 1 黑市唯一', () => {
   const { st } = memoryEngine();
   assert.equal(E.LOCATIONS.length, 14);
-  assert.equal(E.totalSiteCount(), 108);
+  assert.equal(E.totalSiteCount(), 109);
   const all = E.allSitePoints();
-  assert.equal(all.length, 108);
-  assert.equal(new Set(all.map(p => p.id)).size, 108, '探索点 id 必须全局唯一');
+  assert.equal(all.length, 109);
+  assert.equal(new Set(all.map(p => p.id)).size, 109, '探索点 id 必须全局唯一');
   assert.equal(all.filter(p => p.kind === 'story').length, 30);
   assert.equal(all.filter(p => p.kind === 'resource').length, 78);
+  assert.equal(all.filter(p => p.kind === 'merchant').length, 1, '仅 B4 有 1 个黑市商人点');
   for (const loc of E.LOCATIONS) {
-    assert.equal(E.locSiteTotal(loc), 5 + loc.danger, `${loc.name} 点数不符 5+危险度`);
+    const special = loc.id === 'gang' ? 1 : 0;
+    assert.equal(E.locRegularTotal(loc), 5 + loc.danger, `${loc.name} 常规点数不符 5+危险度`);
+    assert.equal(E.locSiteTotal(loc), 5 + loc.danger + special, `${loc.name} 总点数不符`);
     assert.equal(EXTRA_POINTS[loc.id].length, 5 + loc.danger - loc.events.length);
+    assert.equal(E.hasMerchantPoint(loc), loc.id === 'gang');
     for (const p of E.sitePointsOf(loc)) {
       assert.ok(p.name && p.icon && p.typeLabel, `${p.id} 缺少展示字段`);
       if (p.kind === 'resource') {
         assert.ok(RESOURCE_TYPES[p.type], `${p.id} 主资源类型非法`);
         assert.ok(p.desc && p.desc.length >= 20, `${p.id} 缺少独立场景描述`);
+      }
+      if (p.kind === 'merchant') {
+        assert.equal(p.id, 'b4-blackmarket');
+        assert.equal(p.repeatable, true);
       }
     }
   }
@@ -167,7 +180,7 @@ test('剧情点「离开」选项：不标记探明、不返还 AP 与首点资�
   assert.equal(st.ap, 2, 'AP 不返还');
 });
 
-test('地点全清后地图显示全部探明并禁止出发；统计按 108 点位', () => {
+test('地点全清后地图显示全部探明并禁止出发；统计按 109 点位', () => {
   const { st } = memoryEngine();
   const loc = E.locationById('park');
   for (const p of E.sitePointsOf(loc)) st.visited[p.id] = true;
@@ -205,7 +218,7 @@ test('旧存档兼容：已见事件计入剧情点，缺失新字段补默认�
   assert.equal(E.resumeRun().ui.stage.type, 'site');
 });
 
-test('UI 联动：地图显示 108 进度、站点首点提示与返回、结算继续/耗尽按钮', () => {
+test('UI 联动：地图显示 109 进度、出发准备确认后进站点、首点提示与返回、结算继续/耗尽按钮', () => {
   const game = makeGame();
   const st = E.getState();
   tapAct(game, 'map');
@@ -215,6 +228,10 @@ test('UI 联动：地图显示 108 进度、站点首点提示与返回、结算
   const r = game.adapt;
   game.handleTap(r.ox + (mapBtn.x + mapBtn.w / 2) * r.k, game.safeArea.top + (mapBtn.y + mapBtn.h / 2) * r.k);
   tapAct(game, 'mapGo');
+  assert.equal(game.uiState.modal, 'depart', '前往先打开出发准备弹窗');
+  assert.equal(st.ui.stage.type, 'camp', '未确认出发前不扣行动点');
+  assert.ok(game.uiState.buttons.some(b => b.act === 'departConfirm'));
+  tapAct(game, 'departConfirm');
   assert.equal(st.ui.stage.type, 'site');
   const pointBtns = game.uiState.buttons.filter(b => b.act === 'sitePoint');
   assert.equal(pointBtns.length, 8, '商场 8 个探索点');
