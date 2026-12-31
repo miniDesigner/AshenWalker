@@ -1,7 +1,7 @@
 // 需求 1：文字自动换行守护（中英混排、显式换行、省略号、spec 长文本）
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wrapText, layoutText, drawTextLayout, fontString } from '../src/ui/TextLayout.js';
+import { wrapText, layoutText, drawTextLayout, fontString, clearTextLayoutCache } from '../src/ui/TextLayout.js';
 import { SpecRenderer } from '../src/ui/SpecRenderer.js';
 import { UI_SPEC } from '../src/ui/spec/ui-spec.js';
 import { computeAdapt } from '../src/ui/Adapt.js';
@@ -55,4 +55,24 @@ test('SpecRenderer 的 TEXT 节点长文本按 rect.w 换行绘制', () => {
   r.draw(ctx, r.collect('loading', adapt), { adapt });
   assert.ok(ctx.calls.texts.length >= 4, `长文本应拆成多行 fillText，实际 ${ctx.calls.texts.length}`);
   assert.ok(ctx.calls.texts.every(c => c.t !== big), '不得单行原样输出');
+});
+
+test('排版缓存：同参数复用断行结果不重复 measureText，行宽变化才重测', () => {
+  clearTextLayoutCache();
+  const ctx = widthCtx(10);
+  let measures = 0;
+  const orig = ctx.measureText;
+  ctx.measureText = t => { measures++; return orig(t); };
+  const text = '灰峡的风穿过铁皮围墙，带着灰烬与旧时代的铁锈味。ROVER-7 在低电量下反复校准中继塔坐标。';
+  const a = layoutText(ctx, text, { x: 0, y: 0, maxWidth: 120, fontSize: 12, font: fontString(12) });
+  assert.ok(measures > 10, '首次排版需逐词测量');
+  const m1 = measures;
+  const b = layoutText(ctx, text, { x: 4, y: 20, maxWidth: 120, fontSize: 12, font: fontString(12) });
+  assert.equal(measures, m1, '同断行参数命中缓存，不再 measureText');
+  assert.deepEqual(b.lines, a.lines);
+  assert.equal(b.x, 4, '绘制坐标不参与缓存键');
+  assert.equal(b.y, 20);
+  layoutText(ctx, text, { x: 0, y: 0, maxWidth: 80, fontSize: 12, font: fontString(12) });
+  assert.ok(measures > m1, '行宽变化需重新测量');
+  clearTextLayoutCache();
 });

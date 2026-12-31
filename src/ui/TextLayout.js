@@ -97,14 +97,29 @@ export function ellipsizeLines(ctx, lines, maxLines, maxWidth, font = null) {
  * @param {'top'|'middle'|'bottom'} [o.verticalAlign]
  * @param {boolean} [o.ellipsis=true]
  */
+/* 断行结果缓存：滚动等逐帧重绘时同一文案反复排版，
+   每帧数千次 measureText 是微信小游戏端掉帧主因；缓存按「字号字体 + 行宽 + 最大行数 + 原文」命中。 */
+const LAYOUT_CACHE = new Map();
+const LAYOUT_CACHE_MAX = 1200;
+export function clearTextLayoutCache() { LAYOUT_CACHE.clear(); }
+export function textLayoutCacheSize() { return LAYOUT_CACHE.size; }
+
 export function layoutText(ctx, text, o = {}) {
   const fontSize = o.fontSize || 14;
   const font = o.font || fontString(fontSize, o.fontFamily, o.fontWeight);
   const maxWidth = Math.max(1, o.maxWidth || 200);
   const lineHeight = o.lineHeight || fontSize * 1.42;
-  let lines = wrapText(ctx, text, maxWidth, font);
-  if (o.maxLines && lines.length > o.maxLines) {
-    lines = ellipsizeLines(ctx, lines, o.maxLines, maxWidth, font);
+  const maxLines = o.maxLines || 0;
+  const src = String(text == null ? '' : text);
+  const key = `${maxLines}\u0001${maxWidth}\u0001${font}\u0001${src}`;
+  let lines = LAYOUT_CACHE.get(key);
+  if (!lines) {
+    lines = wrapText(ctx, src, maxWidth, font);
+    if (maxLines && lines.length > maxLines) {
+      lines = ellipsizeLines(ctx, lines, maxLines, maxWidth, font);
+    }
+    if (LAYOUT_CACHE.size >= LAYOUT_CACHE_MAX) LAYOUT_CACHE.clear();
+    LAYOUT_CACHE.set(key, lines);
   }
   const height = lines.length * lineHeight;
   const align = o.align || 'left';

@@ -261,3 +261,45 @@ test('整备屏两步向导：不再重复出身选择，深度 → 协议 → �
   assert.equal(game.uiState.prep, null, '第 1 步返回回出身场景');
   assert.equal(game.state.scene, 'origin');
 });
+
+test('地图拖动：同一帧多次滑动合并为一次重绘，点击前同步落下再用新坐标命中', (t) => {
+  V10.saveArchive(V10.defaultArchive());
+  const game = makeGame();
+  game.enterPlay('scavenger');
+  game.engineState.ap = 3;
+  game.render();
+  tapAct(game, 'map');
+  assert.equal(game.uiState.modal, 'map');
+  assert.ok(game.uiState.modalScrollMax > 0, '地图面板应可滚动');
+  const rafQueue = [];
+  const prevRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = cb => { rafQueue.push(cb); return rafQueue.length; };
+  t.after(() => {
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = prevRaf;
+  });
+  let renders = 0;
+  const origRender = game.render.bind(game);
+  game.render = () => { renders += 1; return origRender(); };
+  const r = game.adapt;
+  for (let i = 0; i < 8; i++) game.handleDrag(-6 * r.k);
+  assert.equal(renders, 0, '同一帧内多次 touchmove 不应逐次重绘');
+  assert.equal(rafQueue.length, 1, '一帧只登记一次重绘回调');
+  assert.ok(game.uiState.modalScrollY > 0, '滚动偏移应在拖动时即时更新');
+  rafQueue.shift()();
+  assert.equal(renders, 1, '帧回调到达时只重绘一次');
+  // 再滑一段，不触发帧回调直接点击视口内的一张地点卡：应先同步重绘，再按新位置命中
+  const mr = game.uiState.modalRect;
+  const tile = game.uiState.buttons.find(b => b.act === 'mapSelect' && b.y > mr.y + 80 && b.y + b.h < mr.y + mr.h - 80);
+  assert.ok(tile, '地图应有一张完整在视口内的地点卡');
+  const before = game.uiState.modalScrollY;
+  game.handleDrag(-12 * r.k);
+  game.handleDrag(-12 * r.k);
+  const after = game.uiState.modalScrollY;
+  assert.ok(after > before, '滚动偏移应继续前进');
+  const shift = after - before;
+  const hit = game.handleTap(r.ox + (tile.x + tile.w / 2) * r.k, game.safeArea.top + (tile.y - shift + tile.h / 2) * r.k);
+  assert.ok(hit && hit.act === 'mapSelect', '点击前应同步落下重绘，按最新滚动位置命中');
+  assert.equal(game.uiState.mapSelected, tile.locId, '命中的应是滚动后同一张地点卡');
+  assert.equal(renders >= 2, true, '点击前已补一次同步重绘');
+});

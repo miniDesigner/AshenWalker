@@ -569,19 +569,23 @@ export function draw(ctx, view, state, uiState = {}, capsuleBox = null) {
     return buttons;
   }
   /* V2.3 PATCH END */
-  _drawHud(ctx, state, T, hudH, buttons, capsuleBox);
-  _drawContent(ctx, state, uiState, T, contentTop, contentH, buttons);
-  _drawFooter(ctx, state, T, VH - footerH, footerH, buttons);
-
   /* V2.2 PATCH BEGIN · 二级战斗弹窗 / 模态面板展示时只保留浮层按钮，避免穿透点击底层 */
+  /* 滚动性能：战斗与全屏弹窗自带暗幕与不透明面板，底层舞台、HUD 与底栏每帧重绘纯属浪费
+     （地图拖动时省下约百次 fillText 与整套营地内容排版），直接只绘制浮层 */
   if (state.combat) {
     buttons.length = 0;
     _drawCombat(ctx, state, uiState, T, VH, buttons, capsuleBox);
-  } else if (uiState.modal) {
+    return buttons;
+  }
+  if (uiState.modal) {
     buttons.length = 0;
     _drawModal(ctx, state, uiState, T, VH, buttons, capsuleBox);
+    return buttons;
   }
   /* V2.2 PATCH END */
+  _drawHud(ctx, state, T, hudH, buttons, capsuleBox);
+  _drawContent(ctx, state, uiState, T, contentTop, contentH, buttons);
+  _drawFooter(ctx, state, T, VH - footerH, footerH, buttons);
   return buttons;
 }
 
@@ -1081,12 +1085,28 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
 
 function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
   const sc = uiState.modalScrollY || 0;
+  /* 滚动性能：ctx 已 translate(0, -sc)，用可视上下边界裁剪视口外地块绘制；
+     点位/探明/黑市状态每帧只汇总一次，避免 23 张卡各自重算 sitePointsOf 与全图点数 */
+  const visTop = y + sc, visBot = visTop + h;
+  const inView = (top, height) => top + height >= visTop && top <= visBot;
   /* V2.10：地图页签 [主地图] [隐藏] */
   const tab = uiState.mapTab === 'hidden' ? 'hidden' : 'main';
+  const stats = new Map();
+  let totalPoints = 0;
+  const visited = s.visited || {};
+  for (const l of LOCATIONS) {
+    const pts = sitePointsOf(l);
+    let seen = 0;
+    for (const p of pts) if (visited[p.id]) seen++;
+    stats.set(l.id, { seen, total: pts.length, merchant: pts.some(p => p.kind === 'merchant'), pts });
+    totalPoints += pts.length;
+  }
+  const arch0 = V10.loadArchive();
+  const hiddenN = V10.HIDDEN_ORDER.filter(k => arch0.hiddenFound && arch0.hiddenFound[k]).length;
   const tabW = (w - 8) / 2, tabH = 32;
   const tabs = [
-    { id: 'main', label: `主地图 · 23 地点 / ${totalSiteCount()} 点` },
-    { id: 'hidden', label: `隐藏 · 发现 ${V10.archiveView().hiddenDiscovered}/5` }
+    { id: 'main', label: `主地图 · 23 地点 / ${totalPoints} 点` },
+    { id: 'hidden', label: `隐藏 · 发现 ${hiddenN}/5` }
   ];
   tabs.forEach((t, i) => {
     const tx = x + i * (tabW + 8);
@@ -1097,10 +1117,10 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
     buttons.push({ act: 'mapTab', tab: t.id, x: tx, y: y - sc, w: tabW, h: tabH, disabled: false, layer: 'modal' });
   });
   const y0 = y + tabH + 10;
-  if (tab === 'hidden') return _drawHiddenTab(ctx, s, uiState, T, x, y0, w, buttons);
+  if (tab === 'hidden') return _drawHiddenTab(ctx, s, uiState, T, x, y0, w, h, buttons);
 
-  const totalSeen = totalSiteSeenCount();
-  const totalPoints = totalSiteCount();
+  let totalSeen = 0;
+  for (const v of stats.values()) totalSeen += v.seen;
   let ly = y0;
   ly += text(ctx, '四层 23 个地点从第 1 日起全部可进；深层只作高威胁确认，不是门票。全清后仍可进入，但本局无新点、无奖励。', x, ly, w, 10, T.dim, { tight: true, lineHeight: 14, maxLines: 3 }) + 2;
   ly += text(ctx, `本局探索进度 ${totalSeen} / ${totalPoints}${s.ap < 1 ? ' · 行动点不足，先结束白昼' : ''}`, x, ly, w, 11, T.amber, { mono: true, tight: true, maxLines: 1 }) + 8;
@@ -1116,15 +1136,18 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
       const col = i % 2, row = Math.floor(i / 2);
       const tx = x + col * (colW + 10), ty = ly + row * (tileH + 6);
       const selected = uiState.mapSelected === loc.id;
-      const seen = locSiteSeenCount(loc), total = locSiteTotal(loc);
+      const st = stats.get(loc.id) || { seen: 0, total: 0, merchant: false };
+      const seen = st.seen, total = st.total;
       const done = seen >= total;
-      const merchantHere = hasMerchantPoint(loc);
+      const merchantHere = st.merchant;
+      /* 命中登记不受裁剪影响：滑出屏幕的点位照常参与命中，滑回即可点 */
+      buttons.push({ act: 'mapSelect', locId: loc.id, x: tx, y: ty - sc, w: colW, h: tileH, disabled: false, layer: 'modal' });
+      if (!inView(ty, tileH)) return;
       fillRound(ctx, tx, ty, colW, tileH, 5, selected ? 'rgba(255,191,102,0.16)' : T.panel2);
       strokeRound(ctx, tx, ty, colW, tileH, 5, selected ? T.amber : (high ? 'rgba(255,124,102,0.35)' : T.line), selected ? 1.5 : 1);
       text(ctx, `${loc.code} ${loc.name}`, tx + 8, ty + 6, colW - 16, 12, selected ? T.amber : T.text, { weight: 'bold', tight: true, maxLines: 1 });
       text(ctx, `危险 ${loc.danger}/10 · ${total} 点${high ? ' · 高威胁' : ''}`, tx + 8, ty + 22, colW - 16, 9.5, loc.danger >= 6 ? T.red : loc.danger >= 4 ? T.amber : T.muted, { mono: true, tight: true, maxLines: 1 });
       text(ctx, done ? (merchantHere ? '全部探明 · 黑市仍开放' : '本局已全部探明') : `已探明 ${seen}/${total}${high ? ' · ' + highTag(grp) : ''}`, tx + 8, ty + 36, colW - 16, 9, done ? T.green : T.dim, { tight: true, maxLines: 1 });
-      buttons.push({ act: 'mapSelect', locId: loc.id, x: tx, y: ty - sc, w: colW, h: tileH, disabled: false, layer: 'modal' });
     });
     ly += Math.ceil(locs.length / 2) * (tileH + 6) + 8;
   }
@@ -1133,9 +1156,11 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
   const w2 = getWeather(s.weather);
   const satCost = 8 + (w2.extraSat || 0);
   const hydCost = 8 + (w2.extraHyd || 0);
-  const seen = locSiteSeenCount(loc), total = locSiteTotal(loc);
+  const stSel = stats.get(loc.id) || { seen: 0, total: 0, merchant: false };
+  const selPts = stSel.pts;
+  const seen = stSel.seen, total = stSel.total;
   const done = seen >= total;
-  const merchantHere = hasMerchantPoint(loc);
+  const merchantHere = stSel.merchant;
   const high = isHighThreat(loc);
   const grp = layerOfLoc(loc);
   fillRound(ctx, x, ly, w, 1, 0, T.line);
@@ -1144,7 +1169,7 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
   ly += 20;
   ly += text(ctx, `危险 ${loc.danger}/10 · ${total} 个常规探索点${merchantHere ? '（另含黑市商人）' : ''}${high ? ` · ${grp.name} · ${highTag(grp)}` : ''}`, x, ly, w, 10.5, loc.danger >= 6 ? T.red : T.amber, { mono: true, tight: true, lineHeight: 15, maxLines: 2 }) + 4;
   ly += text(ctx, loc.desc, x, ly, w, 11, T.muted, { lineHeight: 16 }) + 6;
-  const visitedNames = sitePointsOf(loc).filter(p => s.visited[p.id]).map(p => p.name);
+  const visitedNames = (selPts || sitePointsOf(loc)).filter(p => visited[p.id]).map(p => p.name);
   ly += text(ctx, `探索记录 ${seen}/${total}：${visitedNames.length ? visitedNames.join('、') : `尚有 ${total} 处未探明`}`, x, ly, w, 10, T.dim, { tight: true, lineHeight: 15, maxLines: 3 }) + 6;
   ly += text(ctx, `消耗：1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${s.satiety <= 0 || s.hydration <= 0 ? ' · 饥渴透支 生命 -6/项' : ''}`, x, ly, w, 10, T.dim, { tight: true, maxLines: 1 }) + 3;
   ly += text(ctx, '首处探索点已包含在本次出发中；继续探索每处 −1 行动点 · 出发前可携带至多 3 件道具', x, ly, w, 10, T.amber, { tight: true, maxLines: 2 }) + 8;
@@ -1178,29 +1203,34 @@ function highTag(grp) {
   return '建议成长 第 22 日晨';
 }
 
-function _drawHiddenTab(ctx, s, uiState, T, x, y, w, buttons) {
+function _drawHiddenTab(ctx, s, uiState, T, x, y, w, h, buttons) {
   const sc = uiState.modalScrollY || 0;
   const hv = V10.hiddenView(s);
   let ly = y;
   ly += text(ctx, '隐藏地图是主图之外的独立探索线：5 图 / 15 点 / 5 守卫 / 5 宝箱，不计入 107 条主档与 R 级，只给局内资源与隐藏发现。', x, ly, w, 10, T.dim, { tight: true, lineHeight: 14 }) + 3;
   ly += text(ctx, `隐藏发现 ${hv.discovered}/5${hv.title ? ' · 称号「' + hv.title + '」' : ' · 五图全清授予「寻秘者」'} · 本局无籍者记号 ${hiddenMarksOf(s)}/3`, x, ly, w, 10.5, hv.discovered >= 5 ? T.green : T.amber, { tight: true, lineHeight: 15 }) + 8;
   const canEnterBase = s.phase === 'day' && s.ap >= 1 && s.ui.stage.type === 'camp';
+  const visTop = y + sc, visBot = visTop + h;
   for (const it of hv.list) {
     const h = 118;
-    fillRound(ctx, x, ly, w, h, 6, it.available ? 'rgba(255,191,102,0.07)' : 'rgba(255,255,255,0.025)');
-    strokeRound(ctx, x, ly, w, h, 6, it.available ? 'rgba(255,191,102,0.5)' : T.line, 1);
-    text(ctx, it.available ? `${it.id} ${it.name}` : `${it.id} · 未解锁`, x + 10, ly + 7, w - 108, 12.5, it.available ? T.amber : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
-    text(ctx, it.available ? `守卫 ${it.guardLabel} · 宝箱 ${it.chestLabel}` : '条件未满足（不剧透守卫与奖励）', x + 10, ly + 24, w - 108, 9.5, it.available ? T.muted : T.dim, { tight: true, maxLines: 1 });
-    text(ctx, it.available ? it.desc : it.cond.text, x + 10, ly + 40, w - 108, 9.5, it.available ? T.muted : T.amber, { tight: true, lineHeight: 13, maxLines: 2 });
-    const progress = `隐藏点 ${it.pointsDone}/3 · 守卫${it.guardDefeated ? '已击败' : '未击败'} · 宝箱${it.chestOpened ? '已开' : '未开'}${it.cleared ? ' · 本局已清空' : ''}${it.permanent ? ' · 已永久记录' : ''}`;
-    text(ctx, progress, x + 10, ly + 74, w - 20, 9, it.cleared ? T.green : T.dim, { tight: true, maxLines: 1 });
-    if (!it.available) text(ctx, it.cond.text, x + 10, ly + 90, w - 20, 9.5, T.amber, { tight: true, lineHeight: 13, maxLines: 2 });
     const btnEnabled = it.available && canEnterBase && !it.cleared;
-    _miniBtn(ctx, buttons, T, x + w - 96, ly + 38, 86, 40, {
-      title: it.cleared ? '已清空' : it.available ? (canEnterBase ? '进入 · 1 AP' : '需白昼 AP') : '未解锁',
-      hint: btnEnabled ? '首点含在进入费用中' : '',
-      enabled: btnEnabled, primary: btnEnabled, act: 'hiddenEnter', payload: { mapId: it.id }, scroll: sc
-    });
+    if (ly + h >= visTop && ly <= visBot) {
+      fillRound(ctx, x, ly, w, h, 6, it.available ? 'rgba(255,191,102,0.07)' : 'rgba(255,255,255,0.025)');
+      strokeRound(ctx, x, ly, w, h, 6, it.available ? 'rgba(255,191,102,0.5)' : T.line, 1);
+      text(ctx, it.available ? `${it.id} ${it.name}` : `${it.id} · 未解锁`, x + 10, ly + 7, w - 108, 12.5, it.available ? T.amber : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+      text(ctx, it.available ? `守卫 ${it.guardLabel} · 宝箱 ${it.chestLabel}` : '条件未满足（不剧透守卫与奖励）', x + 10, ly + 24, w - 108, 9.5, it.available ? T.muted : T.dim, { tight: true, maxLines: 1 });
+      text(ctx, it.available ? it.desc : it.cond.text, x + 10, ly + 40, w - 108, 9.5, it.available ? T.muted : T.amber, { tight: true, lineHeight: 13, maxLines: 2 });
+      const progress = `隐藏点 ${it.pointsDone}/3 · 守卫${it.guardDefeated ? '已击败' : '未击败'} · 宝箱${it.chestOpened ? '已开' : '未开'}${it.cleared ? ' · 本局已清空' : ''}${it.permanent ? ' · 已永久记录' : ''}`;
+      text(ctx, progress, x + 10, ly + 74, w - 20, 9, it.cleared ? T.green : T.dim, { tight: true, maxLines: 1 });
+      if (!it.available) text(ctx, it.cond.text, x + 10, ly + 90, w - 20, 9.5, T.amber, { tight: true, lineHeight: 13, maxLines: 2 });
+      _miniBtn(ctx, buttons, T, x + w - 96, ly + 38, 86, 40, {
+        title: it.cleared ? '已清空' : it.available ? (canEnterBase ? '进入 · 1 AP' : '需白昼 AP') : '未解锁',
+        hint: btnEnabled ? '首点含在进入费用中' : '',
+        enabled: btnEnabled, primary: btnEnabled, act: 'hiddenEnter', payload: { mapId: it.id }, scroll: sc
+      });
+    } else if (btnEnabled) {
+      buttons.push({ act: 'hiddenEnter', mapId: it.id, x: x + w - 96, y: ly + 38 - sc, w: 86, h: 40, disabled: false, layer: 'modal' });
+    }
     ly += h + 8;
   }
   return ly;

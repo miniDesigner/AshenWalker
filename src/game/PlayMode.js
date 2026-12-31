@@ -240,9 +240,39 @@ export function renderPlay(game) {
   return { mode: 'play', scene: st ? st.ui.stage.type : 'camp', day: st ? st.day : 1 };
 }
 
+/* 拖动滚动按帧合并：touchmove 频率高于刷新率，逐事件同步重绘会掉帧；
+   每帧最多重绘一次，点击前先把待绘帧同步落下，保证命中坐标最新。 */
+function _rafFn() {
+  if (typeof globalThis.requestAnimationFrame === 'function') return cb => globalThis.requestAnimationFrame(cb);
+  const wx = globalThis.wx;
+  if (wx && typeof wx.requestAnimationFrame === 'function') return cb => wx.requestAnimationFrame(cb);
+  return null;
+}
+function _scheduleDragRender(game) {
+  if (game._dragRaf) return;
+  const raf = _rafFn();
+  if (!raf) { game.render(); return; }
+  const token = { done: false };
+  game._dragRaf = token;
+  raf(() => {
+    if (token.done) return;
+    token.done = true;
+    if (game._dragRaf === token) game._dragRaf = null;
+    if (game.play) game.render();
+  });
+}
+function _flushDragRender(game) {
+  const token = game._dragRaf;
+  if (!token) return;
+  token.done = true;
+  game._dragRaf = null;
+  if (game.play) game.render();
+}
+
 export function handlePlayTap(game, clientX, clientY) {
   // 广告播放与请求期间冻结游戏输入，防止状态错位
   if (game.uiState.adLoading || game.iaa.busy) return null;
+  _flushDragRender(game);
   const a = game.adapt;
   const x = (clientX - a.ox) / a.k;
   const top = game.contentTop !== undefined ? game.contentTop : game.safeArea.top;
@@ -263,7 +293,7 @@ export function handlePlayDrag(game, dy) {
     if (!max) return false;
     const before = ui.prepScrollY || 0;
     ui.prepScrollY = Math.max(0, Math.min(max, before - dy / game.adapt.k));
-    if (ui.prepScrollY !== before) { game.render(); return true; }
+    if (ui.prepScrollY !== before) { _scheduleDragRender(game); return true; }
     return false;
   }
   /* V2.2 / V2.3 PATCH BEGIN · 战斗弹窗与黑市面板滚动 */
@@ -273,7 +303,7 @@ export function handlePlayDrag(game, dy) {
     if (!max) return false;
     const before = ui.combatScrollY || 0;
     ui.combatScrollY = Math.max(0, Math.min(max, before - dy / game.adapt.k));
-    if (ui.combatScrollY !== before) { game.render(); return true; }
+    if (ui.combatScrollY !== before) { _scheduleDragRender(game); return true; }
     return false;
   }
   if (st && st.ui && st.ui.stage && st.ui.stage.type === 'merchant') {
@@ -281,7 +311,7 @@ export function handlePlayDrag(game, dy) {
     if (!max) return false;
     const before = ui.modalScrollY || 0;
     ui.modalScrollY = Math.max(0, Math.min(max, before - dy / game.adapt.k));
-    if (ui.modalScrollY !== before) { game.render(); return true; }
+    if (ui.modalScrollY !== before) { _scheduleDragRender(game); return true; }
     return false;
   }
   /* V2.2 / V2.3 PATCH END */
@@ -290,13 +320,13 @@ export function handlePlayDrag(game, dy) {
     if (!max) return false;
     const before = ui.modalScrollY || 0;
     ui.modalScrollY = Math.max(0, Math.min(max, before - dy / game.adapt.k));
-    if (ui.modalScrollY !== before) { game.render(); return true; }
+    if (ui.modalScrollY !== before) { _scheduleDragRender(game); return true; }
     return false;
   }
   if (!ui.scrollMax) return false;
   const before = ui.scrollY;
   ui.scrollY = Math.max(0, Math.min(ui.scrollMax, ui.scrollY - dy / game.adapt.k));
-  if (ui.scrollY !== before) { game.render(); return true; }
+  if (ui.scrollY !== before) { _scheduleDragRender(game); return true; }
   return false;
 }
 
