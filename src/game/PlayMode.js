@@ -119,7 +119,9 @@ export function enterPrep(game, originKey = null) {
   ui.prep = {
     origin,
     depth,
-    protocols: prev && Array.isArray(prev.protocols) ? prev.protocols.slice() : []
+    protocols: prev && Array.isArray(prev.protocols) ? prev.protocols.slice() : [],
+    step: 'depth',
+    picker: false
   };
   ui.prepScrollY = 0;
   ui.prepScrollMax = 0;
@@ -391,6 +393,25 @@ function dispatchAction(game, btn) {
       game.render();
       return;
     }
+    if (act === 'prepStep') {
+      prep.step = btn.step === 'protocol' ? 'protocol' : 'depth';
+      prep.picker = false;
+      ui.prepScrollY = 0;
+      game.render();
+      return;
+    }
+    if (act === 'prepOriginOpen') {
+      prep.picker = true;
+      ui.prepScrollY = 0;
+      game.render();
+      return;
+    }
+    if (act === 'prepOriginClose') {
+      prep.picker = false;
+      ui.prepScrollY = 0;
+      game.render();
+      return;
+    }
     if (act === 'prepOrigin') {
       const arch = V10.loadArchive();
       if (!V10.originUnlocked(btn.originId, arch)) {
@@ -398,6 +419,8 @@ function dispatchAction(game, btn) {
         return;
       }
       prep.origin = btn.originId;
+      prep.picker = false;
+      ui.prepScrollY = 0;
       game.render();
       return;
     }
@@ -414,6 +437,8 @@ function dispatchAction(game, btn) {
       return;
     }
     if (act === 'prepBack') {
+      if (prep.picker) { prep.picker = false; ui.prepScrollY = 0; game.render(); return; }
+      if (prep.step !== 'depth') { prep.step = 'depth'; ui.prepScrollY = 0; game.render(); return; }
       ui.prep = null;
       game.play = false;
       game.state.scene = 'origin';

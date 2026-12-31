@@ -18,7 +18,7 @@ import {
   /* V2.2 PATCH END */
   /* V2.5 PATCH BEGIN · 属性 / 护甲 / 固定伤害战斗面板 */
   playerStats, attrView, armorChoices, armorCraftList, armorRecipeText, armorLine,
-  equippedArmorId, ARMORS, ATTR_KEYS, ATTR_LABELS, ATTR_POINTS_TOTAL, pct,
+  equippedArmorId, ARMORS, ATTR_KEYS, ATTR_LABELS, ATTR_POINTS_TOTAL, ATTR_DEFAULTS, pct,
   /* V2.5 PATCH END */
   merchantView, syncMerchantDay,
   V10
@@ -961,7 +961,7 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
       "流放深度 D1–D4：D1 第 7 日、D2 第 14 日、D3 第 21 日、D4 第 30 日；第 7/14/21 夜自动续行不提前结算，撑过当前层最终日才结算并解锁下一深度（与新出身）。D2 起每晨 +1 属性点（共 29 点）。",
       "四层 23 个地点 228 常规探索点（深层 18 剧情 + 101 资源）：地表旧城 14 地点 · 深井层 3 地点 · 回廊层 3 地点 · 长夜层 3 地点。从第 1 日起全部可进；深层为高威胁区，首次前往需确认一次（同层本局不再询问），不是门票；全清后仍可进入但无新点、无奖励。B4 帮派营地另含黑市商人。",
       "出发准备：从地图点「前往」后选武器（1 把，可空手）与护甲（不占道具格，可选无甲），再选最多 3 件随身道具（口粮 / 净水 / 急救包 / 绷带）。出发时从仓库扣入行囊，野外只读行囊，回营自动归库；9mm 为全局弹药池。",
-      "开局整备：可选 1–4 层深度、7 名出身（初始拾荒客 / 逃兵 / 赤脚医生；水站工 D1、铁锈帮逃徒 D2、测绘员 D3、长夜行者 D4 最终日成功后解锁）、以及 R2/R3/R4 解锁的整备协议（整备位 R1 1 位、R5 2 位、R7 3 位；出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断）。",
+      "开局整备分两步：第 1 步选流放深度（1–4 层），顶部一行是当前出身摘要，需要改时点「更换」进入出身选择层（7 名：初始拾荒客 / 逃兵 / 赤脚医生；水站工 D1、铁锈帮逃徒 D2、测绘员 D3、长夜行者 D4 最终日成功后解锁）；第 2 步选整备协议（R2/R3/R4 解锁，整备位 R1 1 位、R5 2 位、R7 3 位；出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断）后出发。",
       "随机遭遇：每完成一个点位按地点危险度掷遭遇（10% + 危险度×3%），Lv1–Lv10 共 31 个具名敌人（Lv1–Lv5 地表 21 个 + Lv6–Lv10 深层 10 个）；闪避随等级 8%–36%。",
       "四维属性：体质（每点 +1 生命上限、+1 护甲）、力量（每点 +1 近战，格挡率 5% + 力量×2%，上限 40%）、敏捷（先手 = 敏捷 + 护甲修正，闪避与反击 5% + 敏捷×2%，上限 35% / 30%）、感知（每点 +1 远程，暴击 / 爆头 5% + 感知×2%，上限 35%）。第 2 日起每晨 +1 点（总计 29 点），只能在白昼营地分配。",
       "护甲：总护甲值 = 护甲装备值 + 体质。布甲（+2）、废料甲（+4，先手 −2）可缝制；合金甲（+8，先手 −3，D2 药物实验室首次完成）与军用防弹衣（+6，先手 −1，远程最终伤害额外 −2 最低 1，D1 军械库门口首次完成）不可制作、不可买卖。",
@@ -1265,19 +1265,26 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, VW, VH);
 
+  const arch = V10.loadArchive();
   const av = V10.archiveView();
-  if (!V10.depthUnlocked(prep.depth, V10.loadArchive())) prep.depth = 1;
-  if (!V10.originUnlocked(prep.origin, V10.loadArchive())) prep.origin = 'scav';
+  if (!V10.depthUnlocked(prep.depth, arch)) prep.depth = 1;
+  if (!V10.originUnlocked(prep.origin, arch)) prep.origin = 'scav';
   const slots = av.slots;
   if (prep.protocols.length > slots) prep.protocols = prep.protocols.slice(0, slots);
   prep.protocols = prep.protocols.filter(pid => {
     const p = V10.PROTOCOLS[pid];
-    return p && V10.protocolUnlocked(p, V10.loadArchive());
+    return p && V10.protocolUnlocked(p, arch);
   });
 
-  text(ctx, '流放前整备 · PRE-RUN PREP', 14, 12, VW - 28, 10, T.amber, { mono: true, tight: true });
-  text(ctx, '选择流放深度、出身与整备协议', 14, 26, VW - 28, 18, T.text, { weight: 'bold', tight: true });
-  text(ctx, `${av.rank.label} ${av.rank.title} · 档案值 ${av.xp} · 整备位 ${slots} · 六库 ${av.totalDone}/${av.total}`, 14, 52, VW - 28, 10, T.muted, { mono: true, tight: true, maxLines: 1 });
+  /* V2.10 流程修正：整备屏拆为两步向导（第 1 步 深度 / 第 2 步 协议），出身只在独立的选择层出现 */
+  const picker = Boolean(prep.picker);
+  const step = prep.step === 'protocol' ? 'protocol' : 'depth';
+  const o = ORIGINS[prep.origin];
+  const dep = V10.DEPTHS[prep.depth];
+
+  text(ctx, picker ? '更换出身 · CHANGE ORIGIN' : `出发前整备 · 第 ${step === 'depth' ? '1' : '2'} / 2 步`, 14, 12, VW - 28, 10, T.amber, { mono: true, tight: true });
+  text(ctx, picker ? '更换出身' : step === 'depth' ? '选择流放深度' : '选择整备协议', 14, 26, VW - 28, 18, T.text, { weight: 'bold', tight: true });
+  text(ctx, `${av.rank.label} ${av.rank.title} · 档案值 ${av.xp} · 整备位 ${slots}`, 14, 52, VW - 28, 10, T.muted, { mono: true, tight: true, maxLines: 1 });
 
   const bodyTop = 72;
   const footerH = 76;
@@ -1293,84 +1300,97 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
   const px = 12, cw = VW - 24;
   let ly = bodyTop + 4;
 
-  /* ① 深度 */
-  text(ctx, '① 流放深度（前一层最终日成功后解锁下一层；第 7/14/21 夜自动续行，不提前结算）', px, ly, cw, 10.5, T.amber, { weight: 'bold', tight: true, lineHeight: 15, maxLines: 2 });
-  ly += 22;
-  for (const d of V10.DEPTH_ORDER) {
-    const dep = V10.DEPTHS[d];
-    const unlocked = V10.depthUnlocked(d, V10.loadArchive());
-    const sel = prep.depth === d;
-    const h = 52;
-    fillRound(ctx, px, ly, cw, h, 6, sel ? 'rgba(255,191,102,0.16)' : unlocked ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.02)');
-    strokeRound(ctx, px, ly, cw, h, 6, sel ? T.amber : T.line, sel ? 1.5 : 1);
-    text(ctx, `${sel ? '●' : '○'} D${d} ${dep.name} · ${dep.finalDay} 日 · 最终夜 ${dep.bossName}（战力 ${dep.bossPower}）`, px + 10, ly + 8, cw - 20, 11.5, sel ? T.amber : unlocked ? T.text : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
-    const sub = unlocked ? dep.desc : `未解锁：完成 ${V10.DEPTHS[d - 1].key} ${V10.DEPTHS[d - 1].name} 最终日成功`;
-    text(ctx, sub, px + 10, ly + 26, cw - 20, 9.5, unlocked ? T.muted : T.dim, { tight: true, maxLines: 2 });
-    buttons.push({ act: 'prepDepth', depth: d, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
-    ly += h + 6;
-  }
-
-  /* ② 出身 */
-  ly += 4;
-  text(ctx, '② 出身（7 名 · 初始三出身 + 各深度最终日解锁；新出身完成任一最终结局才留下记录）', px, ly, cw, 10.5, T.amber, { weight: 'bold', tight: true, lineHeight: 15, maxLines: 2 });
-  ly += 22;
-  const colW = (cw - 8) / 2;
-  V10.ORIGIN_ORDER_V10.forEach((id, i) => {
-    const o = ORIGINS[id];
-    if (!o) return;
-    const col = i % 2, row = Math.floor(i / 2);
-    const ox = px + col * (colW + 8), oy = ly + row * (64 + 6);
-    const unlocked = V10.originUnlocked(id, V10.loadArchive());
-    const sel = prep.origin === id;
-    fillRound(ctx, ox, oy, colW, 64, 6, sel ? 'rgba(255,191,102,0.16)' : unlocked ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.02)');
-    strokeRound(ctx, ox, oy, colW, 64, 6, sel ? T.amber : T.line, sel ? 1.5 : 1);
-    text(ctx, `${sel ? '●' : '○'} ${o.name}`, ox + 8, oy + 6, colW - 16, 12, sel ? T.amber : unlocked ? T.text : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
-    const a = o.attrs || {};
-    const line2 = unlocked ? `${a.con}/${a.str}/${a.agi}/${a.per} · 生命 ${o.hp + a.con} · ${o.perkName || ''}` : V10.originUnlockText(id);
-    text(ctx, line2, ox + 8, oy + 24, colW - 16, 9, unlocked ? T.muted : T.dim, { tight: true, maxLines: 1 });
-    text(ctx, unlocked ? (o.perkDesc || '') : '完成对应深度后可选', ox + 8, oy + 39, colW - 16, 8.5, unlocked ? T.dim : T.dim, { tight: true, lineHeight: 12, maxLines: 2 });
-    buttons.push({ act: 'prepOrigin', originId: id, x: ox, y: oy - sc, w: colW, h: 64, disabled: false, layer: 'prep' });
-  });
-  ly += Math.ceil(V10.ORIGIN_ORDER_V10.length / 2) * 70 + 6;
-
-  /* ③ 整备协议 */
-  text(ctx, `③ 整备协议 · 已选 ${prep.protocols.length}/${slots}（出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断）`, px, ly, cw, 10.5, T.amber, { weight: 'bold', tight: true, lineHeight: 15, maxLines: 2 });
-  ly += 22;
-  for (const p of av.protocols) {
-    const sel = prep.protocols.includes(p.id);
-    const h = 46;
-    fillRound(ctx, px, ly, cw, h, 5, sel ? 'rgba(255,191,102,0.14)' : 'rgba(255,255,255,0.03)');
-    strokeRound(ctx, px, ly, cw, h, 5, sel ? T.amber : T.line, sel ? 1.5 : 1);
-    text(ctx, `${sel ? '■' : '□'} ${p.name} · ${p.desc}（${p.costDesc}）`, px + 10, ly + 7, cw - 80, 10.5, p.unlocked ? (sel ? T.amber : T.text) : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
-    const sub = p.unlocked ? (sel ? '已选 · 再次点击取消' : '点击选择') : `未解锁：${p.unlockText}`;
-    text(ctx, sub, px + 10, ly + 25, cw - 80, 9, p.unlocked ? T.muted : T.dim, { tight: true, maxLines: 1 });
-    buttons.push({ act: 'prepProtocol', pid: p.id, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
-    ly += h + 5;
-  }
-
-  /* ④ 汇总 */
-  ly += 6;
-  const o = ORIGINS[prep.origin];
-  if (o) {
-    const kit = { ...(o.kit || {}) };
-    for (const pid of prep.protocols) {
-      const p = V10.PROTOCOLS[pid];
-      if (!p) continue;
-      for (const k of Object.keys(p.cost || {})) kit[k] = Math.max(0, (kit[k] || 0) - p.cost[k]);
-      for (const k of Object.keys(p.fx || {})) {
-        if (k === 'oldCloth') continue;
-        kit[k] = Math.min(k === 'water' ? 9 : k === 'ammo' ? 30 : 9, (kit[k] || 0) + p.fx[k]);
-      }
+  if (picker) {
+    /* ---------- 更换出身（独立选择层，7 名） ---------- */
+    let unlockedCount = 0;
+    for (const id of V10.ORIGIN_ORDER_V10) if (V10.originUnlocked(id, arch)) unlockedCount += 1;
+    text(ctx, `已解锁 ${unlockedCount} / 7 · 点名即切换并回到整备；未解锁的出身完成对应深度最终日后可选`, px, ly, cw, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
+    ly += 26;
+    for (const id of V10.ORIGIN_ORDER_V10) {
+      const item = ORIGINS[id];
+      if (!item) continue;
+      const unlocked = V10.originUnlocked(id, arch);
+      const sel = prep.origin === id;
+      const h = 62;
+      fillRound(ctx, px, ly, cw, h, 6, sel ? 'rgba(255,191,102,0.16)' : unlocked ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.02)');
+      strokeRound(ctx, px, ly, cw, h, 6, sel ? T.amber : T.line, sel ? 1.5 : 1);
+      text(ctx, `${sel ? '●' : '○'} ${item.name}${unlocked ? '' : ' · 未解锁'}`, px + 10, ly + 7, cw - 20, 12, sel ? T.amber : unlocked ? T.text : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+      const a = item.attrs || ATTR_DEFAULTS[id] || { con: 5, str: 5, agi: 6, per: 5 };
+      const sub1 = unlocked ? `体${a.con} 力${a.str} 敏${a.agi} 感${a.per} · 生命 ${item.hp + a.con} · 被动 ${item.perkName || ''}` : V10.originUnlockText(id);
+      text(ctx, sub1, px + 10, ly + 26, cw - 20, 9.5, unlocked ? T.muted : T.dim, { tight: true, maxLines: 1 });
+      text(ctx, unlocked ? (item.perkDesc || '') : '完成对应深度后可选', px + 10, ly + 41, cw - 20, 8.5, T.dim, { tight: true, lineHeight: 11, maxLines: 1 });
+      buttons.push({ act: 'prepOrigin', originId: id, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
+      ly += h + 6;
     }
-    const a = o.attrs || {};
-    const dep = V10.DEPTHS[prep.depth];
-    fillRound(ctx, px, ly, cw, 96, 6, T.panel2);
-    strokeRound(ctx, px, ly, cw, 96, 6, T.line, 1);
-    text(ctx, `出发摘要 · ${dep.key} ${dep.name} · ${dep.finalDay} 日 · 最终夜 ${dep.bossName}`, px + 10, ly + 8, cw - 20, 11, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
-    text(ctx, `出身 ${o.name}：体${a.con} 力${a.str} 敏${a.agi} 感${a.per}（总 ${a.con + a.str + a.agi + a.per}）· 生命 ${o.hp + a.con} · 饱食 ${o.satiety} · 水分 ${o.hydration}`, px + 10, ly + 26, cw - 20, 9.5, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
-    text(ctx, `初始物资：口粮 ${kit.food || 0} · 净水 ${kit.water || 0} · 急救包 ${kit.med || 0} · 9mm ${kit.ammo || 0} · 废铁 ${kit.scrap || 0} · 元件 ${kit.parts || 0} · 瓶盖 ${kit.caps || 0} · 生锈铁管 / 无甲`, px + 10, ly + 46, cw - 20, 9.5, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
-    text(ctx, `被动：${o.perkName} — ${o.perkDesc}`, px + 10, ly + 72, cw - 20, 9, T.dim, { tight: true, lineHeight: 13, maxLines: 2 });
-    ly += 104;
+  } else if (step === 'depth') {
+    /* ---------- 第 1 步：流放深度（+ 出身摘要行） ---------- */
+    const a = (o && o.attrs) || ATTR_DEFAULTS[prep.origin] || { con: 5, str: 5, agi: 6, per: 5 };
+    const cardH = 54;
+    fillRound(ctx, px, ly, cw, cardH, 6, 'rgba(255,255,255,0.04)');
+    strokeRound(ctx, px, ly, cw, cardH, 6, T.line, 1);
+    text(ctx, `出身 · ${o ? o.name : ''}`, px + 10, ly + 6, cw - 84, 12, T.text, { weight: 'bold', tight: true, maxLines: 1 });
+    text(ctx, `体${a.con} 力${a.str} 敏${a.agi} 感${a.per} · 生命 ${(o ? o.hp : 100) + (a.con || 0)} · 被动 ${(o && o.perkName) || ''}`, px + 10, ly + 26, cw - 84, 9.5, T.muted, { tight: true, maxLines: 1 });
+    const chg = '更换 →';
+    text(ctx, chg, px + cw - 72, ly + 18, 62, 10, T.amber, { align: 'center', weight: 'bold', tight: true });
+    buttons.push({ act: 'prepOriginOpen', x: px, y: ly - sc, w: cw, h: cardH, disabled: false, layer: 'prep' });
+    ly += cardH + 10;
+
+    text(ctx, '前一层最终日成功后解锁下一层；第 7 / 14 / 21 夜自动续行，不在中途结算', px, ly, cw, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
+    ly += 20;
+    for (const d of V10.DEPTH_ORDER) {
+      const d2 = V10.DEPTHS[d];
+      const unlocked = V10.depthUnlocked(d, arch);
+      const sel = prep.depth === d;
+      const h = 58;
+      fillRound(ctx, px, ly, cw, h, 6, sel ? 'rgba(255,191,102,0.16)' : unlocked ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.02)');
+      strokeRound(ctx, px, ly, cw, h, 6, sel ? T.amber : T.line, sel ? 1.5 : 1);
+      text(ctx, `${sel ? '●' : '○'} D${d} ${d2.name} · ${d2.finalDay} 日`, px + 10, ly + 6, cw - 20, 12.5, sel ? T.amber : unlocked ? T.text : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+      const sub = unlocked
+        ? `最终夜 ${d2.bossName}（战力 ${d2.bossPower}）· 已解锁`
+        : `未解锁：完成 ${V10.DEPTHS[d - 1].key} ${V10.DEPTHS[d - 1].name} 最终日成功`;
+      text(ctx, sub, px + 10, ly + 28, cw - 20, 9.5, unlocked ? T.muted : T.dim, { tight: true, maxLines: 2 });
+      buttons.push({ act: 'prepDepth', depth: d, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
+      ly += h + 6;
+    }
+  } else {
+    /* ---------- 第 2 步：整备协议 + 出发摘要 ---------- */
+    fillRound(ctx, px, ly, cw, 34, 6, T.panel2);
+    strokeRound(ctx, px, ly, cw, 34, 6, T.line, 1);
+    text(ctx, `${dep.key} ${dep.name} · ${dep.finalDay} 日 · 最终夜 ${dep.bossName} · 出身 ${o ? o.name : ''}`, px + 10, ly + 8, cw - 20, 10.5, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
+    ly += 34 + 8;
+    text(ctx, `整备协议（可选）· 已选 ${prep.protocols.length}/${slots} · 整备位 R1:1 / R5:2 / R7:3`, px, ly, cw, 10, T.muted, { tight: true, maxLines: 1 });
+    ly += 18;
+    for (const p of av.protocols) {
+      const sel = prep.protocols.includes(p.id);
+      const h = 46;
+      fillRound(ctx, px, ly, cw, h, 5, sel ? 'rgba(255,191,102,0.14)' : 'rgba(255,255,255,0.03)');
+      strokeRound(ctx, px, ly, cw, h, 5, sel ? T.amber : T.line, sel ? 1.5 : 1);
+      text(ctx, `${sel ? '■' : '□'} ${p.name} · ${p.desc}（${p.costDesc}）`, px + 10, ly + 7, cw - 20, 10.5, p.unlocked ? (sel ? T.amber : T.text) : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+      const sub = p.unlocked ? (sel ? '已选 · 再次点击取消' : '点击选择') : `未解锁：${p.unlockText}`;
+      text(ctx, sub, px + 10, ly + 25, cw - 20, 9, p.unlocked ? T.muted : T.dim, { tight: true, maxLines: 1 });
+      buttons.push({ act: 'prepProtocol', pid: p.id, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
+      ly += h + 5;
+    }
+    ly += 5;
+    if (o) {
+      const kit = { ...(o.kit || {}) };
+      for (const pid of prep.protocols) {
+        const pr = V10.PROTOCOLS[pid];
+        if (!pr) continue;
+        for (const k of Object.keys(pr.cost || {})) kit[k] = Math.max(0, (kit[k] || 0) - pr.cost[k]);
+        for (const k of Object.keys(pr.fx || {})) {
+          if (k === 'oldCloth') continue;
+          kit[k] = Math.min(k === 'water' ? 9 : k === 'ammo' ? 30 : 9, (kit[k] || 0) + pr.fx[k]);
+        }
+      }
+      const a = o.attrs || ATTR_DEFAULTS[prep.origin] || { con: 5, str: 5, agi: 6, per: 5 };
+      fillRound(ctx, px, ly, cw, 76, 6, T.panel2);
+      strokeRound(ctx, px, ly, cw, 76, 6, T.line, 1);
+      text(ctx, '出发摘要 · 初始物资（协议成本已扣除）', px + 10, ly + 7, cw - 20, 10.5, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
+      text(ctx, `口粮 ${kit.food || 0} · 净水 ${kit.water || 0} · 急救包 ${kit.med || 0} · 9mm ${kit.ammo || 0} · 废铁 ${kit.scrap || 0} · 元件 ${kit.parts || 0} · 瓶盖 ${kit.caps || 0} · 生锈铁管 / 无甲`, px + 10, ly + 26, cw - 20, 9.5, T.muted, { tight: true, lineHeight: 13, maxLines: 2 });
+      text(ctx, `体${a.con} 力${a.str} 敏${a.agi} 感${a.per} · 生命 ${o.hp + a.con} · 被动 ${o.perkName}：${o.perkDesc}`, px + 10, ly + 50, cw - 20, 8.5, T.dim, { tight: true, maxLines: 1 });
+      ly += 76 + 4;
+    }
   }
   ctx.restore();
   uiState.prepScrollMax = Math.max(0, ly - bodyTop - bodyH);
@@ -1384,14 +1404,23 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
   fillRound(ctx, 0, VH - footerH, VW, footerH, 0, T.bg);
   ctx.fillStyle = T.line;
   ctx.fillRect(0, VH - footerH, VW, 1);
-  _miniBtn(ctx, buttons, T, 12, fy, 104, 46, { title: '返回', hint: '回到出身选择', enabled: true, act: 'prepBack', payload: {}, scroll: 0, layer: 'prep' });
-  const dep = V10.DEPTHS[prep.depth];
-  const oo = ORIGINS[prep.origin];
-  _miniBtn(ctx, buttons, T, 124, fy, VW - 136, 46, {
-    title: `出发 · ${dep.key} ${dep.name} · ${dep.finalDay} 日 →`,
-    hint: `${oo ? oo.name : ''} · 协议 ${prep.protocols.length}/${slots} · 进入第 1 日`,
-    enabled: true, primary: true, act: 'prepStart', payload: {}, scroll: 0, layer: 'prep'
-  });
+  if (picker) {
+    _miniBtn(ctx, buttons, T, 12, fy, VW - 24, 46, { title: '返回整备', hint: '保持当前出身不变', enabled: true, act: 'prepOriginClose', payload: {}, scroll: 0, layer: 'prep' });
+  } else if (step === 'depth') {
+    _miniBtn(ctx, buttons, T, 12, fy, 96, 46, { title: '返回', hint: '回到出身选择', enabled: true, act: 'prepBack', payload: {}, scroll: 0, layer: 'prep' });
+    _miniBtn(ctx, buttons, T, 116, fy, VW - 128, 46, {
+      title: '下一步 · 整备协议 →',
+      hint: `${dep.key} ${dep.name} · ${dep.finalDay} 日 · 出身 ${o ? o.name : ''}`,
+      enabled: true, primary: true, act: 'prepStep', payload: { step: 'protocol' }, scroll: 0, layer: 'prep'
+    });
+  } else {
+    _miniBtn(ctx, buttons, T, 12, fy, 96, 46, { title: '← 上一步', hint: '重选深度', enabled: true, act: 'prepStep', payload: { step: 'depth' }, scroll: 0, layer: 'prep' });
+    _miniBtn(ctx, buttons, T, 116, fy, VW - 128, 46, {
+      title: `出发 · ${dep.key} ${dep.name} · ${dep.finalDay} 日 →`,
+      hint: `${o ? o.name : ''} · 协议 ${prep.protocols.length}/${slots} · 进入第 1 日`,
+      enabled: true, primary: true, act: 'prepStart', payload: {}, scroll: 0, layer: 'prep'
+    });
+  }
   return buttons;
 }
 

@@ -7,6 +7,7 @@ import { UI_SPEC } from '../src/ui/spec/ui-spec.js';
 import { computeAdapt } from '../src/ui/Adapt.js';
 import { INTERACTIVE_BINDINGS } from '../src/ui/RuntimeState.js';
 import { ORIGINS } from '../src/game/engine.js';
+import * as V10 from '../src/game/v10-engine.js';
 import { bindTouchInput } from '../src/system/TouchInput.js';
 import { mockCtx } from './helpers/mock-canvas.mjs';
 
@@ -85,6 +86,11 @@ test('起始三界面 → 确认出身自动进入完整玩法模式（初始状
   tapBind(game, 'bind:originConfirmBtn');
   assert.equal(game.play, true, '确认出身后应进入完整玩法画布（V2.10：先进整备屏）');
   assert.ok(game.uiState.prep && game.uiState.prep.origin === 'scav', '应进入开局整备屏');
+  assert.equal(game.uiState.prep.step, 'depth', '整备屏第 1 步应为流放深度');
+  assert.equal(game.uiState.buttons.some(b => b.act === 'prepOrigin'), false, '第 1 步不应重复列出身选择');
+  assert.equal(game.uiState.buttons.some(b => b.act === 'prepStart'), false, '深度步不显示出发按钮');
+  tapAct(game, 'prepStep');
+  assert.equal(game.uiState.prep.step, 'protocol', '进入第 2 步整备协议');
   tapAct(game, 'prepStart');
   assert.equal(game.uiState.prep, null, '出发后退出整备屏');
   assert.equal(game.ctx.calls.texts.length > 0, true, '玩法画布必须绘制文字');
@@ -202,5 +208,56 @@ test('微信 PC 端 wx.onMouseDown 兜底与重复点击去重', () => {
   mouse({ x: cx, y: cy, button: 0 });
   assert.equal(game.state.scene, 'origin');
   touch({ touches: [{ clientX: cx, clientY: cy }] }); // 同一次点击的重复派发应被去重
+  assert.equal(game.state.scene, 'origin');
+});
+
+test('整备屏两步向导：不再重复出身选择，深度 → 协议 → 出发', () => {
+  V10.saveArchive(V10.defaultArchive()); // 清空档案：仅 D1 与初始三出身解锁
+  const game = makeGame();
+  const tapBtn = (pred) => {
+    const btn = game.uiState.buttons.find(pred);
+    assert.ok(btn, '目标整备按钮不存在');
+    const r = game.adapt;
+    const hit = game.handleTap(r.ox + (btn.x + btn.w / 2) * r.k, game.safeArea.top + (btn.y + btn.h / 2) * r.k);
+    assert.ok(hit, '整备按钮点击未命中');
+    return btn;
+  };
+  game.enterScene('start');
+  tapBind(game, 'bind:startBtn');
+  tapBind(game, 'bind:originScavenger');
+  tapBind(game, 'bind:originConfirmBtn');
+  assert.equal(game.uiState.prep.step, 'depth', '进入整备屏第 1 步');
+  let btns = game.uiState.buttons;
+  assert.equal(btns.filter(b => b.act === 'prepOrigin').length, 0, '第 1 步不应再列出身选择');
+  assert.equal(btns.filter(b => b.act === 'prepDepth').length, 4, '第 1 步只列 4 个深度');
+  assert.equal(btns.some(b => b.act === 'prepProtocol'), false, '深度步不混入协议卡');
+  assert.equal(btns.some(b => b.act === 'prepStart'), false, '深度步不显示出发按钮');
+  // 第 1 步的出身摘要行 → 独立出身选择层（7 名）
+  tapBtn(b => b.act === 'prepOriginOpen');
+  assert.equal(game.uiState.prep.picker, true, '打开更换出身层');
+  btns = game.uiState.buttons;
+  assert.equal(btns.filter(b => b.act === 'prepOrigin').length, 7, '选择层列 7 名出身');
+  assert.equal(btns.some(b => b.act === 'prepDepth'), false, '选择层不混入深度卡');
+  // 未解锁的水站工：提示且不切换
+  const locked = tapBtn(b => b.act === 'prepOrigin' && b.originId === 'waterworker');
+  assert.equal(locked.originId, 'waterworker');
+  assert.equal(game.uiState.prep.origin, 'scav', '未解锁出身不可选');
+  assert.equal(game.uiState.prep.picker, true, '仍留在选择层');
+  // 改选已解锁的逃兵：回第 1 步
+  tapBtn(b => b.act === 'prepOrigin' && b.originId === 'deserter');
+  assert.equal(game.uiState.prep.origin, 'deserter');
+  assert.equal(game.uiState.prep.picker, false);
+  assert.equal(game.uiState.prep.step, 'depth');
+  // 第 2 步：只列协议与出发
+  tapBtn(b => b.act === 'prepStep' && b.step === 'protocol');
+  assert.equal(game.uiState.prep.step, 'protocol');
+  assert.equal(game.uiState.buttons.filter(b => b.act === 'prepProtocol').length, 6);
+  assert.equal(game.uiState.buttons.some(b => b.act === 'prepDepth'), false, '协议步不混入深度卡');
+  assert.ok(game.uiState.buttons.some(b => b.act === 'prepStart'));
+  // 上一步回深度步，再返回出身场景
+  tapBtn(b => b.act === 'prepStep' && b.step === 'depth');
+  assert.equal(game.uiState.prep.step, 'depth');
+  tapBtn(b => b.act === 'prepBack');
+  assert.equal(game.uiState.prep, null, '第 1 步返回回出身场景');
   assert.equal(game.state.scene, 'origin');
 });
