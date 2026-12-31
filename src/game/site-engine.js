@@ -3,7 +3,11 @@
  * 由 site-data.js 提供 78 个资源点，30 个原剧情点直接复用引擎 LOCATIONS.events。
  * 通过 initSiteEngine() 接收 engine.js 的内部函数注入，保持零循环依赖。
  */
-import { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from './site-data.js';
+import { EXTRA_POINTS as EXTRA_POINTS_BASE, RESOURCE_RULES, RESOURCE_TYPES } from './site-data.js';
+/* V2.10 PATCH BEGIN · 深层 9 地点资源点并入 */
+import { DEEP_POINTS } from './v10-data.js';
+const EXTRA_POINTS = { ...EXTRA_POINTS_BASE, ...DEEP_POINTS };
+/* V2.10 PATCH END */
 /* V2.3 PATCH BEGIN · 黑市商人特殊探索点 */
 import { merchantPoint, openMerchant } from './merchant-engine.js';
 /* V2.3 PATCH END */
@@ -23,11 +27,16 @@ export function sitePointsOf(loc) {
     kind: 'story', eventId: ev.id,
     typeLabel: '剧情遭遇 · 完整三选'
   }));
+  /* V2.10 PATCH BEGIN · 资源点显示折叠地图 / 测绘员的已标记主资源类型 */
+  const s0 = st();
+  const marks = s0 && s0.flags && s0.flags.surveyMarks && s0.flags.surveyMarks[loc.id] ? s0.flags.surveyMarks[loc.id] : [];
   const extra = (EXTRA_POINTS[loc.id] || []).map(p => ({
     id: p.id, name: p.name, icon: p.name[0],
     kind: 'resource', type: p.type, desc: p.desc,
-    typeLabel: `资源点 · ${RESOURCE_TYPES[p.type].label}`
+    survey: marks.includes(p.id), surveyType: p.type,
+    typeLabel: `资源点 · ${marks.includes(p.id) ? '已标记：' + RESOURCE_TYPES[p.type].label : '未知主资源'}`
   }));
+  /* V2.10 PATCH END */
   /* V2.3 PATCH BEGIN · B4 帮派营地第 10 个特殊点：黑市商人（不计入 5+危险度 常规公式） */
   const special = loc.id === 'gang' ? [merchantPoint()] : [];
   return [...story, ...extra, ...special];
@@ -63,10 +72,9 @@ export function locRegularTotal(loc) {
 export function hasMerchantPoint(loc) {
   return Boolean(loc && sitePointsOf(loc).some(p => p.kind === 'merchant'));
 }
-/** 地点是否可进入：未全清，或 B4 全清后黑市仍开放 */
+/** 地点是否可进入：V2.10 起全清后仍可进入（只是本局无新点、无奖励） */
 export function locCanEnter(loc) {
-  if (!loc) return false;
-  return !locSiteComplete(loc) || hasMerchantPoint(loc);
+  return Boolean(loc);
 }
 /* V2.3 PATCH END */
 
@@ -158,9 +166,7 @@ export function doSiteExplore(locId) {
   const loc = E.locationById(locId);
   if (!loc) return;
   if (s.ap < 1) { hooks().toast('行动点不足。先结束白昼，或者用快捷补给调整状态。'); return; }
-  /* V2.3 PATCH BEGIN · B4 全清后保留“黑市仍开放”的可进入例外 */
-  if (locSiteComplete(loc) && !hasMerchantPoint(loc)) { hooks().toast('此处已全部探明，换个地点吧。'); return; }
-  /* V2.3 PATCH END */
+  /* V2.10：地点全清后仍可进入，只是本局不再有新点（不再拦截） */
   hooks().hideMap(false);
   const w = E.getWeather(s.weather);
   const satCost = 8 + (w.extraSat || 0);
@@ -169,6 +175,7 @@ export function doSiteExplore(locId) {
   s.stats.explored += 1;
   s.flags.lastMapLoc = loc.id;
   s.ui.stage = { type: 'site', locId: loc.id, firstFree: true };
+  if (E.onLocationArrive) E.onLocationArrive(loc);
   E.addLog(`你离开营地，前往「${loc.name}」，抵达内部探索点。`, 'you');
   if (applied.chips.length) E.addLog('路途消耗：' + applied.chips.map(c => c.text).join('、') + '。', 'sys');
   if (s.hp <= 0) { E.finishGame('dead', '还没走出灰峡，饥饿和干渴就先一步追上了你'); return; }
@@ -234,7 +241,7 @@ export function siteResultOptions(resultStage) {
   /* V2.3 PATCH BEGIN · B4 全清后仍提示黑市开放 */
   return {
     next: 'siteEnd',
-    primaryLabel: hasMerchantPoint(loc) ? '全部探明 · 黑市仍开放 · 返回营地' : '此处已探明 · 返回营地',
+    primaryLabel: hasMerchantPoint(loc) ? '全部探明 · 黑市仍开放 · 返回营地' : '本局已全部探明 · 返回营地',
     secondaryLabel: '', canContinue: false, remaining, locName: loc.name
   };
   /* V2.3 PATCH END */

@@ -12,7 +12,12 @@ export const RESOURCE_TYPES = Object.freeze({
   ammo: { label: '弹药', verb: '9mm 子弹' },
   scrap: { label: '废料', verb: '可用废料' },
   parts: { label: '元件', verb: '电子元件' },
-  caps: { label: '瓶盖', verb: '水筹瓶盖' }
+  caps: { label: '瓶盖', verb: '水筹瓶盖' },
+  /* V2.10 深层新增资源类型 */
+  oldCloth: { label: '旧布', verb: '还能缝补的旧布' },
+  weaponParts: { label: '武器零件', verb: '枪械零件' },
+  pipe: { label: '铁管', verb: '可用的铁管' },
+  wood: { label: '木头', verb: '干燥的木料' }
 });
 
 /** 按危险度 1–5 的资源点模板数值（策划案 §3.2） */
@@ -21,7 +26,13 @@ export const RESOURCE_RULES = Object.freeze({
   2: { success: 0.61, damage: 6, bonusCaps: 2 },
   3: { success: 0.54, damage: 8, bonusCaps: 2 },
   4: { success: 0.47, damage: 10, bonusCaps: 3 },
-  5: { success: 0.40, damage: 12, bonusCaps: 3 }
+  5: { success: 0.40, damage: 12, bonusCaps: 3 },
+  /* V2.10 深层 Lv6–Lv10 校准初值（tools/sim-v210.mjs 回归） */
+  6: { success: 0.36, damage: 13, bonusCaps: 4 },
+  7: { success: 0.33, damage: 15, bonusCaps: 4 },
+  8: { success: 0.30, damage: 17, bonusCaps: 4 },
+  9: { success: 0.27, damage: 19, bonusCaps: 5 },
+  10: { success: 0.24, damage: 21, bonusCaps: 5 }
 });
 
 /** 78 个资源探索点：id 同局内唯一，type 为主资源键，desc 为独立场景描述 */

@@ -15,12 +15,13 @@ test('核心常量与数据规模对标 ashwalker.html', () => {
   assert.equal(E.WALL_MAX, 4);
   assert.deepEqual(E.WALL_COSTS, [2, 2, 3, 3]);
   assert.deepEqual(E.RAID_CHANCE, [0.45, 0.58, 0.68, 0.78, 0.87, 0.93, 1]);
-  assert.deepEqual(E.ORIGIN_ORDER, ['scav', 'deserter', 'medic']);
+  assert.deepEqual(E.ORIGIN_ORDER, ['scav', 'deserter', 'medic', 'waterworker', 'rustrunner', 'surveyor', 'nightwalker']);
   assert.equal(E.WEATHERS.length, 4);
-  assert.equal(E.LOCATIONS.length, 14);
-  assert.equal(E.LOCATIONS.reduce((n, l) => n + l.events.length, 0), 30);
-  assert.equal(E.NIGHT_ENEMIES.length, 7);
+  assert.equal(E.LOCATIONS.length, 23, '地表 14 + 深层 9');
+  assert.equal(E.LOCATIONS.reduce((n, l) => n + l.events.length, 0), 48, '地表 30 + 深层 18 剧情点');
+  assert.equal(E.NIGHT_ENEMIES.length, 30, '首周 7 + 深层 23');
   assert.equal(E.NIGHT_ENEMIES[6].name, '长夜兽潮');
+  assert.equal(E.NIGHT_ENEMIES[29].name, '长夜母潮');
   assert.deepEqual(Object.keys(E.BUILDINGS), ['bench', 'collector', 'tower']);
 });
 
@@ -59,11 +60,11 @@ test('探索流程：出发扣 1 AP 与天气消耗，进入站点后首点免�
   assert.equal(st.ui.stage.type, 'camp');
 });
 
-test('14 个地点均可定位且带事件与危险等级', () => {
+test('23 个地点均可定位且带事件与危险等级（1–10）', () => {
   for (const loc of E.LOCATIONS) {
     assert.equal(E.locationById(loc.id), loc);
     assert.ok(loc.events.length > 0, `${loc.name} 缺少事件`);
-    assert.ok(loc.danger >= 1 && loc.danger <= 5);
+    assert.ok(loc.danger >= 1 && loc.danger <= 10);
     assert.ok(loc.desc && loc.loot);
   }
 });

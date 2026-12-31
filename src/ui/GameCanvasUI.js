@@ -5,7 +5,7 @@
  * 坐标系：430 × (innerH/k) 虚拟像素，与 Ardot Phase 0 契约同源。
  */
 import {
-  MAX_DAY, AP_DAY, AP_NIGHT, WALL_MAX, WALL_COSTS, ORIGIN_ORDER,
+  MAX_DAY, AP_DAY, AP_NIGHT, WALL_MAX, WALL_COSTS, ORIGIN_ORDER, ORIGINS,
   LOCATIONS, BUILDINGS, FX_LABEL,
   getClock, getWeather, getOrigin, builtCount, defenseOf, locationById,
   getTip, raidPreview, calcFight, calcScareChance, calcHideDamage, missingText,
@@ -20,7 +20,8 @@ import {
   playerStats, attrView, armorChoices, armorCraftList, armorRecipeText, armorLine,
   equippedArmorId, ARMORS, ATTR_KEYS, ATTR_LABELS, ATTR_POINTS_TOTAL, pct,
   /* V2.5 PATCH END */
-  merchantView, syncMerchantDay
+  merchantView, syncMerchantDay,
+  V10
 } from '../game/engine.js';
 import { fontString, layoutText, drawTextLayout } from './TextLayout.js';
 import { effectiveMaxAp, isWatchAllowed, energyAdStatus, IAA_TEXT } from '../game/engine-iaa.js';
@@ -72,6 +73,63 @@ const THEME = {
 
 function costText(cost) {
   return Object.keys(cost || {}).map(k => `${FX_LABEL[k]} ${cost[k]}`).join(' / ');
+}
+
+/* ============================================================
+   V2.10 深度 / 层 / 日程辅助
+   ============================================================ */
+function _depthOf(s) { return V10.depthOf(s); }
+function _finalDay(s) { return V10.finalDayOf(s); }
+function _isFinalDay(s) { return V10.isFinalDay(s); }
+const LAYER_GROUPS = [
+  { id: 'surface', name: '地表旧城', sub: 'Lv1–Lv5 · 14 地点 · 108 常规点', test: l => !/^[EFG]/.test(l.code || '') },
+  { id: 'well', name: '深井层', sub: 'Lv6–Lv7 · 3 地点 · 35 常规点 · 建议成长 第 8 日晨', test: l => /^E/.test(l.code || '') },
+  { id: 'corridor', name: '回廊层', sub: 'Lv8–Lv9 · 3 地点 · 40 常规点 · 建议成长 第 15 日晨', test: l => /^F/.test(l.code || '') },
+  { id: 'longnight', name: '长夜层', sub: 'Lv9–Lv10 · 3 地点 · 44 常规点 · 建议成长 第 22 日晨', test: l => /^G/.test(l.code || '') }
+];
+function layerOfLoc(loc) {
+  return LAYER_GROUPS.find(g => g.test(loc || {})) || LAYER_GROUPS[0];
+}
+function isHighThreat(loc) { return layerOfLoc(loc).id !== 'surface'; }
+function dayTitleOf(s) {
+  const d = s.day;
+  if (d <= 7) return DAY_TITLES[d - 1];
+  if (_isFinalDay(s)) return '最后一个白昼。';
+  const left = _finalDay(s) - d;
+  if (left <= 1) return '只剩一个白昼。';
+  return `第 ${d} 日，还活着。`;
+}
+function dayNarrativeOf(s) {
+  const d = s.day;
+  const dep = V10.DEPTHS[_depthOf(s)];
+  if (d <= 7) {
+    const base = DAY_NARRATIVES[d - 1];
+    return _depthOf(s) > 1 ? base.replace('还剩三天', `最终日还有 ${Math.max(0, dep.finalDay - d)} 天`).replace('最后两个白天', '距离最终日还早') : base;
+  }
+  if (_isFinalDay(s)) return `${dep.key} ${dep.name}的第 ${dep.finalDay} 日。今晚${dep.bossName}必至，中继塔的指示灯已经亮起。把能做的准备都做完，守到天亮，把记录送出去。`;
+  return `第 ${d} 日。${dep.key} ${dep.name}的最终夜在第 ${dep.finalDay} 日，还有 ${dep.finalDay - d} 天。继续往高处走也好，先把营地和补给稳住也好——${dep.bossName}不会提前来，也不会缺席。`;
+}
+function nightTitleOf(s) {
+  const d = s.day;
+  if (d <= 7) {
+    if (_depthOf(s) > 1 && d === 7) return '第一次续行节界。';
+    if (_depthOf(s) > 1 && _isFinalDay(s)) return '最终夜。';
+    return NIGHT_TITLES[d - 1];
+  }
+  if (_isFinalDay(s)) return '最终夜。';
+  return `第 ${d} 夜。`;
+}
+function nightNarrativeOf(s) {
+  const d = s.day;
+  const dep = V10.DEPTHS[_depthOf(s)];
+  if (d <= 7) return NIGHT_NARRATIVES[d - 1];
+  if (_isFinalDay(s)) return `最后一夜。${dep.bossName}必至，守夜已经挡不住它。检查围墙、12 段工事、子弹与急救包，然后正面守住营地。`;
+  if (d % 7 === 0) return `第 ${d} 夜。七夜一季的节界，${dep.bossName}会准时来撞门；撑过这一夜，接收季自动续行。`;
+  return `第 ${d} 夜。离${dep.name}的最终夜还有 ${dep.finalDay - d} 天。夜色里总有什么在围墙外走动，先把今晚熬过去。`;
+}
+function hiddenMarksOf(s) {
+  const hf = s.hiddenFlags || {};
+  return ['C1_mailbox', 'B3_register', 'D3_activity'].filter(k => hf[k]).length;
 }
 
 function roundedPath(ctx, x, y, w, h, r) {
@@ -137,12 +195,10 @@ function measureHeight(ctx, str, maxW, size, opts = {}) {
 function craftMenuButton(s) {
   const bench = Boolean(s.modules && s.modules.bench);
   const ct = (s && s.craft) || { weaponParts: 0, pipe: 0, wood: 0, oldCloth: 0 };
-  if (!bench) {
-    return { act: 'craftMenu', ico: '工', title: '工作台 · 合成武器 / 护甲', hint: '需要先建造工作台（夜晚整备）', disabled: true };
-  }
+  const soft = bench ? '' : '无工作台可简易合成（配方外废铁 +3、木头 +1）· ';
   return {
-    act: 'craftMenu', ico: '工', title: '工作台 · 合成武器 / 护甲',
-    hint: `不耗行动点 · 图纸 ${blueprintCount()}/5 · 零件 ${ct.weaponParts} · 铁管 ${ct.pipe} · 木头 ${ct.wood} · 旧布 ${ct.oldCloth || 0} · 废铁 ${s.scrap}`
+    act: 'craftMenu', ico: '工', title: '合成 · 武器 / 护甲',
+    hint: `${soft}不耗行动点 · 图纸 ${blueprintCount()}/5 · 零件 ${ct.weaponParts} · 铁管 ${ct.pipe} · 木头 ${ct.wood} · 旧布 ${ct.oldCloth || 0} · 废铁 ${s.scrap}`
   };
 }
 
@@ -168,7 +224,6 @@ export function buildStageModel(state, uiState = {}) {
   const s = state;
   const c = getClock(s);
   const stage = s.ui.stage;
-  const di = Math.min(MAX_DAY - 1, Math.max(0, s.day - 1));
 
   if (stage.type === 'camp' && s.phase === 'day') {
     const w = getWeather(s.weather);
@@ -195,7 +250,14 @@ export function buildStageModel(state, uiState = {}) {
           : '暂无属性点 · 第 2–7 日每晨 +1 点，回到营地即可分配'
       },
       /* V2.5 PATCH END */
-      craftMenuButton(s)
+      craftMenuButton(s),
+      (() => {
+        const av = V10.archiveView();
+        return {
+          act: 'archive', ico: '档', title: '档案室 · 记录 / 协议',
+          hint: `${av.rank.label} ${av.rank.title} · 已归档 ${av.totalDone}/${av.total} 条 · 档案值 ${av.xp}/${av.totalPoints} · 整备位 ${av.slots}`
+        };
+      })()
     ];
     const iaa = uiState.iaa;
     const es = energyAdStatus(s, iaa);
@@ -207,12 +269,14 @@ export function buildStageModel(state, uiState = {}) {
       disabled: loading || !es.available
     });
     return {
-      eyebrow: `白昼 · 第 ${s.day} 日 · ${c.clock}`, title: DAY_TITLES[di], stamp: '昼',
-      narrative: DAY_NARRATIVES[di], chips: [], buttons,
+      eyebrow: `白昼 · D${_depthOf(s)} ${V10.DEPTHS[_depthOf(s)].key} ${V10.DEPTHS[_depthOf(s)].name} · 第 ${s.day}/${_finalDay(s)} 日 · ${c.clock}`,
+      title: dayTitleOf(s), stamp: '昼',
+      narrative: dayNarrativeOf(s), chips: [], buttons,
       sections: [
         { at: 2, label: '营地周边 · 消耗行动点' },
-        { at: 6, label: '庇护所 · 属性点与工作台（不消耗行动点）' },
-        { at: 8, label: '广告补给 · 自愿观看 · 不消耗正常行动点' }
+        { at: 6, label: '庇护所 · 属性点与合成（不消耗行动点）' },
+        { at: 8, label: '档案与记录（跨局永久）' },
+        { at: 9, label: '广告补给 · 自愿观看 · 不消耗正常行动点' }
       ]
     };
   }
@@ -220,29 +284,38 @@ export function buildStageModel(state, uiState = {}) {
   if (stage.type === 'camp' && (s.phase === 'night' || s.phase === 'dusk')) {
     const noAp = s.ap < 1;
     const built = builtCount(s);
+    const wallMax = V10.wallMax(s);
+    const wallCost = V10.wallCostAt(s);
     let wallDisabled = false, wallHint = '';
-    if (s.wall >= WALL_MAX) { wallDisabled = true; wallHint = '围墙已升至最高（4/4）'; }
+    if (s.wall >= wallMax) { wallDisabled = true; wallHint = `围墙已升至当前上限（${wallMax}/${wallMax}）${wallMax < 8 ? ' · 深层第 8 日起可扩至 8 段' : ''}`; }
     else {
-      const cost = WALL_COSTS[s.wall];
+      const cost = wallCost;
       if (noAp) { wallDisabled = true; wallHint = '行动点不足'; }
       else if (s.scrap < cost) { wallDisabled = true; wallHint = `废料不足（需要 ${cost}，现有 ${s.scrap}）`; }
-      else wallHint = `1 行动点 · 废料 -${cost} · 营地防御 +8（${defenseOf(s)} → ${defenseOf(s) + 8}）`;
+      else wallHint = `1 行动点 · 废料 -${cost} · 营地防御 +8（${defenseOf(s)} → ${defenseOf(s) + 8}）· ${s.wall + 1}/${wallMax} 段`;
     }
     let fireDis = false, fireHint = '';
     if (noAp) { fireDis = true; fireHint = '行动点不足'; }
     else if (s.hp >= s.maxHp) { fireDis = true; fireHint = '生命已满，不需要烤火恢复'; }
     else fireHint = '1 行动点 · 生命 +8 · 饱食 -2 · 水分 -3';
+    /* V2.10：无工作台可简易合成（原配方外废铁 +3、木头 +1） */
+    const bench = Boolean(s.modules.bench);
+    const kitScrap = bench ? 1 : 4;
+    const kitWood = bench ? 0 : 1;
     let craftDis = false, craftHint = '';
-    if (!s.modules.bench) { craftDis = true; craftHint = '需要先建造工作台'; }
-    else if (s.med >= 5) { craftDis = true; craftHint = '急救包已到携带上限（5）'; }
+    if (s.med >= 5) { craftDis = true; craftHint = '急救包已到携带上限（5）'; }
     else if (noAp) { craftDis = true; craftHint = '行动点不足'; }
-    else if (s.parts < 2 || s.scrap < 1) { craftDis = true; craftHint = missingText({ parts: 2, scrap: 1 }); }
-    else craftHint = '1 行动点 · 元件 -2 · 废料 -1 · 急救包 +1';
+    else if (s.parts < 2 || s.scrap < kitScrap || ((s.craft && s.craft.wood) || 0) < kitWood) {
+      craftDis = true;
+      craftHint = missingText({ parts: 2, scrap: kitScrap });
+    } else craftHint = `1 行动点 · 元件 -2 · 废铁 -${kitScrap}${kitWood ? ` · 木头 -${kitWood}` : ''} · 急救包 +1${bench ? '' : ' · 无工作台简易合成（+3 废铁 +1 木头）'}`;
+    const watchHp = V10.watchHpCost(s);
+    const dep = V10.DEPTHS[_depthOf(s)];
     return {
-      eyebrow: `黑夜 · 第 ${s.day} 夜 · ${c.clock}`, title: NIGHT_TITLES[di], stamp: '夜',
-      narrative: NIGHT_NARRATIVES[di], chips: [],
+      eyebrow: `黑夜 · D${_depthOf(s)} ${dep.key} ${dep.name} · 第 ${s.day}/${_finalDay(s)} 夜 · ${c.clock}`, title: nightTitleOf(s), stamp: '夜',
+      narrative: nightNarrativeOf(s), chips: [],
       buttons: [
-        { act: 'wall', num: 1, ico: '垣', title: s.wall >= WALL_MAX ? '围墙已到顶' : '修筑围墙', hint: wallHint, disabled: wallDisabled },
+        { act: 'wall', num: 1, ico: '垣', title: s.wall >= wallMax ? '围墙已到当前上限' : `修筑围墙 ${s.wall}/${wallMax}`, hint: wallHint, disabled: wallDisabled },
         moduleAction(s, 'bench', 2, '台', '工作台'),
         moduleAction(s, 'collector', 3, '水', '集水器'),
         moduleAction(s, 'tower', 4, '塔', '瞭望塔'),
@@ -250,27 +323,28 @@ export function buildStageModel(state, uiState = {}) {
         { act: 'craft', num: 6, ico: '制', title: '制作急救包', hint: craftHint, disabled: craftDis },
         craftMenuButton(s),
         { act: 'sleep', num: 7, ico: '眠', title: '入睡 · 结束夜晚', primary: true, hint: s.ap > 0 ? '剩余行动点将作废 · 可能遭遇夜袭' : '可能遭遇夜袭 · 守住了就有战利品' },
-        { act: 'watch', num: 8, ico: '晓', title: isWatchAllowed(s) ? '守夜到天亮' : '第七夜 · 无法守夜',
+        { act: 'watch', num: 8, ico: '晓', title: isWatchAllowed(s) ? '守夜到天亮' : `${dep.key} 最终夜 · 无法守夜`,
           hint: isWatchAllowed(s)
-            ? (noAp ? '行动点不足 · 今夜只能入睡' : '避开夜袭 · 生命 -8 · 饱食 -12 · 水分 -12 · 没有战利品')
-            : '长夜兽潮必至 · 必须正面守住营地',
+            ? (noAp ? '行动点不足 · 今夜只能入睡' : `避开夜袭 · 生命 -${watchHp} · 饱食 -12 · 水分 -12 · 没有战利品`)
+            : `${dep.bossName}必至（战力 ${dep.bossPower}）· 必须正面守住营地`,
           disabled: noAp || !isWatchAllowed(s) }
       ],
       sections: [
         { at: 0, label: `营地整备 · 消耗行动点 · 防御 ${defenseOf(s)} / 模块 ${built} of 3` },
-        { at: 6, label: '工作台 · 武器 / 护甲合成（不消耗行动点）' },
+        { at: 6, label: '合成 · 武器 / 护甲（不消耗行动点 · 无工作台可简易合成）' },
         { at: 7, label: '如何过夜' }
       ]
     };
   }
 
   if (stage.type === 'dusk') {
-    const last = s.day >= MAX_DAY;
+    const last = _isFinalDay(s);
+    const dep = V10.DEPTHS[_depthOf(s)];
     return {
-      eyebrow: `第 ${s.day} 日 · 暮色 · 18:40`, title: last ? '最后一夜，回营地去。' : '天黑了，回营地。', stamp: '暮',
+      eyebrow: `第 ${s.day}/${_finalDay(s)} 日 · 暮色 · 18:40`, title: last ? '最后一夜，回营地去。' : '天黑了，回营地。', stamp: '暮',
       narrative: last
-        ? '太阳沉进灰峡的肋骨之间，天色暗得比前几天都快。远处的中继塔亮着一点微弱的红光。你加快脚步——熬过这一夜，它就会替你说话。'
-        : '太阳沉进灰峡的肋骨之间。远处传来一声不属于风的响动。你加快脚步，把白天的最后一点光关在身后。',
+        ? `太阳沉进灰峡的肋骨之间，天色暗得比前几天都快。${dep.bossName}会在今夜到来，撑过这一夜，中继塔就会替你说话。`
+        : `太阳沉进灰峡的肋骨之间。远处传来一声不属于风的响动。你加快脚步，把白天的最后一点光关在身后。${dep.name}的最终夜是第 ${dep.finalDay} 日。`,
       chips: [],
       buttons: [{ act: 'enterNight', num: 1, ico: '→', title: '进入营地 · 夜晚整备', hint: '进入夜晚 · 2 点行动点', primary: true, wide: true }]
     };
@@ -306,30 +380,80 @@ export function buildStageModel(state, uiState = {}) {
       hint: `不消耗行动点 · 剩余 ${s.ap} 点行动点保留在营地`, wide: true
     });
     return {
-      eyebrow: `白昼 · 第 ${s.day} 日 · 深入探索 · ${c.clock}`,
+      eyebrow: `白昼 · 第 ${s.day}/${_finalDay(s)} 日 · 深入探索 · ${c.clock}`,
       title: `${loc.name} · SITE ${loc.code}`, stamp: '昼',
       narrative: loc.desc,
       banner: firstFree
         ? '首站已包含在本次路程中 · 选择第一个探索点不额外消耗行动点'
         : `继续探索 · 每进入一处未探明点消耗 1 行动点 · 剩余 ${s.ap} 点`,
       chips: [
-        { text: `危险 ${loc.danger}/5`, cls: loc.danger >= 4 ? 'minus' : 'neutral' },
+        { text: `危险 ${loc.danger}/10`, cls: loc.danger >= 6 ? 'minus' : loc.danger >= 4 ? 'warn' : 'neutral' },
         { text: `探索点 ${seen}/${total}`, cls: 'neutral' },
-        { text: `剩余行动点 ${s.ap}`, cls: noAp ? 'minus' : 'plus' }
+        { text: `剩余行动点 ${s.ap}`, cls: noAp ? 'minus' : 'plus' },
+        ...(isHighThreat(loc) ? [{ text: layerOfLoc(loc).name, cls: 'warn' }] : [])
       ],
       buttons,
       sections: [
-        { at: 0, label: `${loc.name}内部探索点 · 已探明点保留在列表中` },
+        { at: 0, label: `${loc.name}内部探索点 · 已探明点保留在列表中${isHighThreat(loc) ? ' · 高威胁区域' : ''}` },
         { at: points.length, label: '提前收手' }
       ]
     };
   }
   /* SITE PATCH END */
 
+  /* V2.10 隐藏地图探索（stage.type = 'hidden'） */
+  if (stage.type === 'hidden') {
+    const hid = V10.hiddenView(s);
+    const item = hid.list.find(x => x.id === stage.mapId) || hid.list[0];
+    const m = (s.hiddenRun && s.hiddenRun[stage.mapId]) || { points: [false, false, false], guardDefeated: false, chestOpened: false, exclusiveTaken: false };
+    const pts = Array.isArray(m.points) ? m.points : [false, false, false];
+    const doneCount = pts.filter(Boolean).length;
+    const noAp = s.ap < 1;
+    const buttons = [];
+    item.pointsNames.forEach((name, i) => {
+      const done = Boolean(pts[i]);
+      const firstUndone = pts.indexOf(false);
+      const freeNow = Boolean(stage.firstFree) && firstUndone === i;
+      buttons.push({
+        act: 'hiddenPoint', index: i, mapId: stage.mapId,
+        num: i + 1, ico: '隐', title: name,
+        hint: done ? '已探明' : freeNow ? '首点已含在进入费用中 · 不额外消耗行动点'
+          : noAp ? '行动点不足 · 可回营次日再来（本局进度保留）' : '进入此处 −1 行动点',
+        disabled: done || (!freeNow && noAp), choice: true
+      });
+    });
+    if (doneCount >= 3 && !m.guardDefeated) {
+      buttons.push({ act: 'hiddenGuard', mapId: stage.mapId, ico: '卫', title: `挑战守卫 · ${item.guardLabel}`, hint: '守卫挡在宝箱前 · 战斗不消耗行动点', primary: true, disabled: Boolean(s.combat) });
+    }
+    if (m.guardDefeated && !m.chestOpened) {
+      buttons.push({ act: 'hiddenChest', mapId: stage.mapId, ico: '箱', title: `打开宝箱 · ${item.chestLabel}`, hint: '局内资源 · 每局一次', primary: true });
+    }
+    if (m.chestOpened && item.exclusive && V10.hiddenExclusiveAvailable(stage.mapId, s) && !m.exclusiveTaken) {
+      buttons.push({ act: 'hiddenExclusive', mapId: stage.mapId, ico: '专', title: `专属选项 · ${item.exclusive.label}`, hint: item.exclusive.desc, primary: true });
+    }
+    buttons.push({ act: 'hiddenLeave', ico: '归', title: '返回营地', hint: '已探明的隐藏点、守卫与宝箱进度保留在本局', wide: true });
+    return {
+      eyebrow: `白昼 · 第 ${s.day}/${_finalDay(s)} 日 · 隐藏地图 · ${item.id}`, title: `${item.id} ${item.name}`, stamp: '隐',
+      narrative: item.desc,
+      chips: [
+        { text: `隐藏点 ${doneCount}/3`, cls: doneCount >= 3 ? 'plus' : 'neutral' },
+        { text: m.guardDefeated ? '守卫已击败' : '守卫未击败', cls: m.guardDefeated ? 'plus' : 'warn' },
+        { text: m.chestOpened ? '宝箱已开' : '宝箱未开', cls: m.chestOpened ? 'plus' : 'neutral' },
+        { text: `剩余行动点 ${s.ap}`, cls: noAp ? 'minus' : 'plus' }
+      ],
+      buttons,
+      sections: [
+        { at: 0, label: '隐藏点位 · 3 处 · 首点含在进入费用中' },
+        ...(buttons.some(b => b.act === 'hiddenGuard' || b.act === 'hiddenChest' || b.act === 'hiddenExclusive') ? [{ at: 3, label: '守卫 / 宝箱 / 专属' }] : []),
+        { at: buttons.length - 1, label: '离开' }
+      ]
+    };
+  }
+
   /* V2.3 PATCH BEGIN · 黑市交易面板由 _drawMerchant 独立绘制，本分支仅作模型兜底 */
   if (stage.type === 'merchant') {
     return {
-      eyebrow: `白昼 · 第 ${s.day} 日 · ${c.clock}`, title: 'B4 帮派营地 · 黑市商人', stamp: '市',
+      eyebrow: `白昼 · D${_depthOf(s)} ${V10.DEPTHS[_depthOf(s)].key} ${V10.DEPTHS[_depthOf(s)].name} · 第 ${s.day}/${_finalDay(s)} 日 · ${c.clock}`, title: 'B4 帮派营地 · 黑市商人', stamp: '市',
       narrative: '帆布后伸出一只手，把秤盘推到你面前。“水筹放桌上，货都能谈。”', chips: [], buttons: []
     };
   }
@@ -361,7 +485,7 @@ export function buildStageModel(state, uiState = {}) {
       ? (siteOpts.canContinue ? `剩余行动点 ${s.ap} · ${siteOpts.locName}还有 ${siteOpts.remaining} 处未探明`
         : s.ap < 1 ? '行动点耗尽，本次探索到此结束。'
         : merchantOpen ? `「${siteOpts.locName}」全部探明 · 黑市仍开放（可再次进入找黑市商人）`
-        : `「${siteOpts.locName}」已全部探明，没有新的探索点。`)
+        : `「${siteOpts.locName}」本局已全部探明 · 仍可再次进入，但无新点、无奖励。`)
       : '';
     const buttons = siteOpts
       ? [
@@ -469,8 +593,9 @@ function _drawHud(ctx, s, T, h, buttons, capsuleBox) {
   ctx.fillStyle = T.line;
   ctx.fillRect(0, h - 1, VW, 1);
 
-  // 第一行：时钟 + 天数 + 天气
-  text(ctx, `${c.glyph} 第 ${s.day} 日 · ${c.phase}`, 14, 8, 210, 15, T.amber, { weight: 'bold', mono: true, tight: true });
+  // 第一行：深度 + 天数进度 + 时段
+  const dep = V10.DEPTHS[_depthOf(s)];
+  text(ctx, `${c.glyph} D${_depthOf(s)} ${dep.key} ${dep.name} · 第 ${s.day}/${_finalDay(s)} 日 · ${c.phase}`, 14, 9, 272, 13, T.amber, { weight: 'bold', mono: true, tight: true });
   // 仅当右上角时钟/天气与胶囊重叠时收缩其可用宽度，保持右对齐且不整体下移
   const clockRect = avoidCapsuleRect({ x: 224, y: 9, w: 192, h: 12 }, capsuleBox, { minX: 224, minW: 40 }).rect;
   text(ctx, `${c.clock} · ${w.name}`, clockRect.x, clockRect.y, clockRect.w, clockRect.h, T.muted, { align: 'right', mono: true, tight: true });
@@ -534,6 +659,10 @@ function _locationFor(s) {
     return siteLoc ? [siteLoc.name, `SITE ${siteLoc.code} · 地点深入`] : ['灰峡荒原', 'SITE'];
   }
   if (stage.type === 'merchant') return ['B4 帮派营地', 'BLACK MARKET · 黑市交易'];
+  if (stage.type === 'hidden') {
+    const hd = V10.HIDDEN_MAPS[stage.mapId];
+    return [hd ? hd.name : '隐藏地图', `HIDDEN ${stage.mapId || '?'} · 隐藏探索`];
+  }
   if (stage.type === 'event') {
     const evLoc = stage.event && stage.event.locId ? locationById(stage.event.locId) : null;
     return evLoc ? [evLoc.name, `SITE ${evLoc.code} · 探索`] : ['灰峡荒原', 'RANDOM ENCOUNTER'];
@@ -748,6 +877,7 @@ function _drawFooter(ctx, s, T, y, h, buttons) {
     /* V2.2 PATCH BEGIN · 绷带快捷使用 */
     { act: 'quickBandage', ico: '绷', label: '绷带', disabled: avail(s, 'bandage') < 1 || s.hp >= s.maxHp },
     /* V2.2 PATCH END */
+    { act: 'archive', ico: '档', label: '档案', disabled: false },
     { act: 'map', ico: '图', label: '地图', disabled: false },
     { act: 'log', ico: '志', label: '日志', disabled: false },
     { act: 'help', ico: '?', label: '帮助', disabled: false }
@@ -761,7 +891,7 @@ function _drawFooter(ctx, s, T, y, h, buttons) {
     text(ctx, it.label, x, y + 42, bw, 11, it.disabled ? T.dim : T.muted, { align: 'center', tight: true });
     if (!it.disabled) buttons.push({ act: it.act, x, y: y + 10, w: bw, h: 58, disabled: false, layer: 'footer' });
   });
-  text(ctx, `第 ${s.day} 日 · 自动保存 · ${getOrigin(s).name}`, 10, y + 78, VW - 20, 10, T.dim, { mono: true, tight: true });
+  text(ctx, `D${_depthOf(s)} ${V10.DEPTHS[_depthOf(s)].name} · 第 ${s.day}/${_finalDay(s)} 日 · 自动保存 · ${getOrigin(s).name}`, 10, y + 78, VW - 20, 10, T.dim, { mono: true, tight: true });
 }
 
 /* ============================================================
@@ -780,8 +910,9 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     { x: mx + mw - 48, y: my + 8, w: 40, h: 28 },
     capsuleBox, { minX: mx + 14, minW: 40, maxY: VH - 24 }
   ).rect;
-  const title = modal === 'map' ? '灰峡街区地图' : modal === 'depart' ? '出发准备' : modal === 'craft' ? '工作台 · 武器 / 护甲合成'
+  const title = modal === 'map' ? '灰峡街区地图 · 主地图 / 隐藏' : modal === 'depart' ? '出发准备' : modal === 'craft' ? '合成 · 武器 / 护甲（工作台原价 / 简易合成 / 试制）'
     : modal === 'attr' ? '属性 · 庇护所分配'
+    : modal === 'archive' ? '档案室 · 107 条主档 / R1–R10 / 整备协议'
     : modal === 'log' ? `行动日志 · ${s.log.length} 条`
     : modal === 'help' ? '操作说明' : modal === 'revive' ? 'ROVER-7 · 链路重连' : '结局';
   text(ctx, title, mx + 14, my + 12, Math.max(80, closeRect.x - (mx + 14) - 8), 16, T.amber, { weight: 'bold', tight: true });
@@ -813,6 +944,8 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   } else if (modal === 'attr') {
     contentBottom = _drawAttrContent(ctx, s, uiState, T, mx, top, mw, buttons);
   /* V2.5 PATCH END */
+  } else if (modal === 'archive') {
+    contentBottom = _drawArchiveContent(ctx, s, uiState, T, mx, top, mw, buttons);
   } else if (modal === 'log') {
     let ly = top;
     const lines = s.log.slice().reverse();
@@ -824,26 +957,23 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     contentBottom = ly;
   } else if (modal === 'help') {
     const help = [
-      '白天 3 点行动点：打开地图外出探索，或在营地搜寻、收集净水、休整、保养武器。',
-      /* SITE PATCH BEGIN · 地点深入 */
-      '地点深入：14 个地点共 109 个探索点，每处 6–10 个（危险度越高越多）；B4 帮派营地含第 10 个特殊点「黑市商人」。出发扣 1 行动点已含抵达后的首站；之后每进入一处再扣 1 行动点。',
-      '结算页「继续探索」只回到点位列表、不预扣行动点；AP 耗尽后只可返回营地，提前返回则剩余行动点保留在营地。剧情点保留原有三选，资源点可选稳妥搜刮或深入翻找。',
-      /* SITE PATCH END */
-      /* V2.2 PATCH BEGIN · 战斗 / 合成 / 行囊 + V2.3 黑市 */
-      '出发准备：从地图点「前往」后先选武器（卡槽 1 把，可空手）与护甲（不占道具格，可选无甲），再选最多 3 件随身道具（口粮 / 净水 / 急救包 / 绷带，可重复）。出发时从仓库扣入行囊，野外只读行囊，回营自动归库；9mm 为全局弹药池。',
-      '随机遭遇：每完成一个点位，按地点危险度掷遭遇（10% + 危险度×3%），遭遇池按等级分为 Lv1–Lv5 共 18 个具名敌人（同级闪避 8% / 12% / 16% / 20% / 25%）。',
-      /* V2.5 PATCH BEGIN · 属性 / 护甲 / 意图回合制 */
-      '四维属性：体质（每点 +1 生命上限、+1 护甲）、力量（每点 +1 近战，格挡率 5% + 力量×2%，上限 40%）、敏捷（先手 = 敏捷 + 护甲修正，闪避与反击 5% + 敏捷×2%，上限 35% / 30%）、感知（每点 +1 远程，暴击 / 爆头 5% + 感知×2%，上限 35%）。第 2–7 日每晨获得 1 点属性点，只能在白昼营地分配。',
-      '护甲：总护甲值 = 护甲装备值 + 体质。布甲（+2，工作台 旧布×3 + 木头×1）、废料甲（+4，先手 −2，工作台 废铁×5 + 铁管×1 + 旧布×1）；合金甲（+8，先手 −3，D2 药物实验室首次完成）与军用防弹衣（+6，先手 −1，远程最终伤害额外 −2 最低 1，D1 军械库门口首次完成）不可制作、不可买卖。旧布来自生活区资源点「深入翻找」成功。',
-      '战斗规则：每轮先公示敌方意图（首领按权重抽技能）；先手值高者先行动、相同玩家先；每位存活者每轮行动一次。普通攻击按武器固定伤害 + 属性（近战 + 力量，火器 + 感知），命中 100% − 敌人等级闪避，命中后掷一次暴击 / 爆头 ×1.5；火器未命中仍耗弹，多段武器合计一次命中判定。被攻击时先掷闪避，近战可再掷格挡（成功伤害 0 并可掷反击、反击不耗弹）；普通与爪击 = 攻击 − 总护甲，酸液 = 攻击 − 护甲一半，腐蚀腺爆无视护甲，狂乱双爪每段分别减甲。急救包 / 绷带 / 撤退都消耗本轮主动作，敌方随后按其意图行动一次；撤退失败进入下一轮。',
-      /* V2.5 PATCH END */
-      '武器与合成：开局自带生锈铁管；无图纸武器可直接制作，5 把图纸武器需先解锁图纸（固定点位首次完成必得，重复获取转为武器零件 +1）。统一配方：武器零件 1 + 废铁 3 + 铁管 1 + 木头 1，建成工作台后不耗行动点制作。',
-      '黑市商人（B4 帮派营地）：可重复进入的特殊交易点，不触发遭遇，按规则扣行动点。用瓶盖买卖补给、材料与武器，每日库存次日刷新；卖出补给优先扣行囊，卖当前装备或图纸武器需二次确认，图纸永久保留。',
-      /* V2.2 PATCH END */
-      '结束白昼后进入暮色与黑夜，黑夜 2 点行动点：修围墙、搭工作台 / 集水器 / 瞭望塔、烤火、制作急救包。',
-      '入睡可能遭遇夜袭，迎击 / 驱赶 / 躲藏各有代价；守夜避开夜袭但消耗生命与饱食水分（第七夜兽潮必至，不可守夜）。',
-      '口粮 +30 饱食、净水 +35 水分、急救包恢复生命（赤脚医生额外 +15）、绷带恢复 15 生命（医生 +5），均不消耗行动点。',
-      '撑过第 7 夜，让旧中继塔发出信号。'
+      "白天 3 点行动点：打开地图外出探索，或在营地搜寻、收集净水、休整、保养武器、分配属性点。",
+      "流放深度 D1–D4：D1 第 7 日、D2 第 14 日、D3 第 21 日、D4 第 30 日；第 7/14/21 夜自动续行不提前结算，撑过当前层最终日才结算并解锁下一深度（与新出身）。D2 起每晨 +1 属性点（共 29 点）。",
+      "四层 23 个地点 228 常规探索点（深层 18 剧情 + 101 资源）：地表旧城 14 地点 · 深井层 3 地点 · 回廊层 3 地点 · 长夜层 3 地点。从第 1 日起全部可进；深层为高威胁区，首次前往需确认一次（同层本局不再询问），不是门票；全清后仍可进入但无新点、无奖励。B4 帮派营地另含黑市商人。",
+      "出发准备：从地图点「前往」后选武器（1 把，可空手）与护甲（不占道具格，可选无甲），再选最多 3 件随身道具（口粮 / 净水 / 急救包 / 绷带）。出发时从仓库扣入行囊，野外只读行囊，回营自动归库；9mm 为全局弹药池。",
+      "开局整备：可选 1–4 层深度、7 名出身（初始拾荒客 / 逃兵 / 赤脚医生；水站工 D1、铁锈帮逃徒 D2、测绘员 D3、长夜行者 D4 最终日成功后解锁）、以及 R2/R3/R4 解锁的整备协议（整备位 R1 1 位、R5 2 位、R7 3 位；出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断）。",
+      "随机遭遇：每完成一个点位按地点危险度掷遭遇（10% + 危险度×3%），Lv1–Lv10 共 31 个具名敌人（Lv1–Lv5 地表 21 个 + Lv6–Lv10 深层 10 个）；闪避随等级 8%–36%。",
+      "四维属性：体质（每点 +1 生命上限、+1 护甲）、力量（每点 +1 近战，格挡率 5% + 力量×2%，上限 40%）、敏捷（先手 = 敏捷 + 护甲修正，闪避与反击 5% + 敏捷×2%，上限 35% / 30%）、感知（每点 +1 远程，暴击 / 爆头 5% + 感知×2%，上限 35%）。第 2 日起每晨 +1 点（总计 29 点），只能在白昼营地分配。",
+      "护甲：总护甲值 = 护甲装备值 + 体质。布甲（+2）、废料甲（+4，先手 −2）可缝制；合金甲（+8，先手 −3，D2 药物实验室首次完成）与军用防弹衣（+6，先手 −1，远程最终伤害额外 −2 最低 1，D1 军械库门口首次完成）不可制作、不可买卖。",
+      "战斗规则：每轮先公示敌方意图（首领按权重抽技能）；先手值高者先行动、相同玩家先；每位存活者每轮行动一次。普通攻击按武器固定伤害 + 属性（近战 + 力量，火器 + 感知），命中 100% − 敌人闪避，命中后掷暴击 / 爆头 ×1.5；火器未命中仍耗弹。被攻击时先掷闪避，近战可再掷格挡（成功伤害 0 并可反击）。急救包 / 绷带 / 撤退 / 应急止血都消耗本轮主动作，敌方随后按其意图行动一次。",
+      "软限制（不卡死）：无治疗品时每场战斗可用 1 次「应急止血」（+4 生命，敌方立即行动）；无工作台仍可营地简易合成（原配方外废铁 +3、木头 +1）；无图纸可试制（额外废铁 +2、木头 +1，产物相同但不解锁图纸），两者叠加 +5 废铁 +2 木头；黑市无图纸武器可按 ×1.5 取整到 5 瓶盖的价格溢价买成品（不解锁图纸）。",
+      "黑市商人（B4 帮派营地）：可重复进入，不触发遭遇，按规则扣行动点。每日库存次日刷新；铁锈帮逃徒买口粮 / 净水 / 绷带 / 武器零件单价 −1（最低 1）；卖出补给优先扣行囊，卖当前装备或图纸武器需二次确认，图纸永久保留。",
+      "黑夜 2 点行动点：修围墙、搭工作台 / 集水器 / 瞭望塔、烤火、制作急救包。围墙首周 4 段（2/2/3/3 废铁）；深层第 8 日起可扩至 8 段（共 2/2/3/3/4/4/5/5 废铁）。",
+      "入睡可能遭遇夜袭（30 种：首周 7 夜 + 深层 23 夜，每层第 7/14/21/30 夜为最终夜必至且不可守夜），迎击 / 驱赶 / 躲藏各有代价；守夜避开夜袭但消耗生命与饱食水分（长夜行者 8 → 4）。",
+      "口粮 +30 饱食、净水 +35 水分（水站工 +5）、急救包恢复 30（赤脚医生 +15）、绷带 15（赤脚医生 +5），均不消耗行动点。",
+      "档案室（107 条主档：地点 23 + 怪物 31 + 夜袭 30 + 结局 11 + 出身 7 + 图纸 5）：跨局永久。档案值 = 存活天数×5 + 击退夜袭×2 + 有效信号 15；R1–R10 阈值 0/60/160/300/480/720/1050/1400/1800/2300，R2/R3/R4 解锁整备协议，R5/R7 扩整备位。",
+      "隐藏地图 H1–H5：主地图「隐藏」页签进入，每图 3 点 + 守卫 + 宝箱 + 专属选项，首点含在 1 AP 进入费中；H1–H4 需当前出身匹配且账号已有该出身记录，H5 需本局 3 处无籍者记号或曾完整清空一次；5 图全清获称号「寻秘者」。",
+      "撑过当前深度的最终夜，让旧中继塔发出信号。"
     ];
     let ly = top;
     for (const p of help) {
@@ -892,6 +1022,21 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     for (const row of (Array.isArray(o.stats) ? o.stats : [])) {
       ly += text(ctx, `${row.label}　${row.value}${row.unit || ''}`, mx + 14, ly, mw - 28, 11, T.muted, { mono: true, tight: true }) + 3;
     }
+    const arc = o.archive;
+    if (arc) {
+      ly += 8;
+      fillRound(ctx, mx + 14, ly, mw - 28, 78, 6, 'rgba(255,191,102,0.07)');
+      strokeRound(ctx, mx + 14, ly, mw - 28, 78, 6, 'rgba(255,191,102,0.45)', 1);
+      text(ctx, '档案结算 · ARCHIVE', mx + 24, ly + 7, mw - 48, 10, T.amber, { mono: true, tight: true });
+      text(ctx, `档案值 +${arc.gain} ${arc.baseGain != null ? '（本局存活/夜袭/信号 ' + arc.baseGain + '）' : ''} · 当前 ${arc.xp}/${arc.total || 0} · ${arc.rankLabel || arc.rank || ''}`, mx + 24, ly + 22, mw - 48, 10.5, T.text, { tight: true, lineHeight: 14, maxLines: 2 });
+      const entryLine = arc.already ? '本局档案已结算过。' : (arc.entries && arc.entries.length ? `新归档 ${arc.entries.length} 条：${arc.entries.map(e => e.name + ' +' + e.pts).join('、')}` : '本局无新增档案条目。');
+      text(ctx, entryLine, mx + 24, ly + 40, mw - 48, 9.5, T.muted, { tight: true, lineHeight: 13, maxLines: 2 });
+      const unlockBits = [];
+      if (arc.unlockedDepth) unlockBits.push(`解锁深度 D${arc.unlockedDepth}`);
+      if (arc.unlockedOrigin && ORIGINS[arc.unlockedOrigin]) unlockBits.push(`新出身 ${ORIGINS[arc.unlockedOrigin].name}`);
+      text(ctx, unlockBits.length ? unlockBits.join(' · ') : '下一局可在整备屏查看档案 / 协议 / 解锁进度', mx + 24, ly + 62, mw - 48, 9.5, unlockBits.length ? T.green : T.dim, { tight: true, maxLines: 1 });
+      ly += 86;
+    }
     ly += 10;
     if (!adState.supplyClaimed && adState.canSupply && !loading) {
       buttons.push({ act: 'adSupply', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 44, disabled: false, layer: 'modal', ad: true });
@@ -907,7 +1052,7 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     buttons.push({ act: 'replay', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 44, disabled: loading, layer: 'modal' });
     fillRound(ctx, mx + 14, ly, mw - 28, 44, 6, loading ? 'rgba(255,255,255,0.04)' : 'rgba(255,191,102,0.16)');
     strokeRound(ctx, mx + 14, ly, mw - 28, 44, 6, loading ? T.line : T.amber, 1);
-    text(ctx, '再来一局（沿用上次出身） →', mx + 14, ly + 12, mw - 28, 14, loading ? T.dim : T.amber, { align: 'center', weight: 'bold' });
+    text(ctx, '再来一局（回整备屏选深度 / 出身 / 协议） →', mx + 14, ly + 12, mw - 28, 14, loading ? T.dim : T.amber, { align: 'center', weight: 'bold' });
     ly += 52;
     buttons.push({ act: 'restart', x: mx + 14, y: ly - uiState.modalScrollY, w: mw - 28, h: 40, disabled: false, layer: 'modal' });
     fillRound(ctx, mx + 14, ly, mw - 28, 40, 6, T.panel2);
@@ -935,31 +1080,55 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
 }
 
 function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
-  const colW = (w - 16) / 2;
-  const tileH = 50;
-  uiState.mapSelected = uiState.mapSelected || (s.flags && s.flags.lastMapLoc) || LOCATIONS[0].id;
-  /* SITE PATCH BEGIN · 地图按 109 个探索点展示 */
+  const sc = uiState.modalScrollY || 0;
+  /* V2.10：地图页签 [主地图] [隐藏] */
+  const tab = uiState.mapTab === 'hidden' ? 'hidden' : 'main';
+  const tabW = (w - 8) / 2, tabH = 32;
+  const tabs = [
+    { id: 'main', label: `主地图 · 23 地点 / ${totalSiteCount()} 点` },
+    { id: 'hidden', label: `隐藏 · 发现 ${V10.archiveView().hiddenDiscovered}/5` }
+  ];
+  tabs.forEach((t, i) => {
+    const tx = x + i * (tabW + 8);
+    const on = tab === t.id;
+    fillRound(ctx, tx, y, tabW, tabH, 5, on ? 'rgba(255,191,102,0.18)' : T.panel2);
+    strokeRound(ctx, tx, y, tabW, tabH, 5, on ? T.amber : T.line, on ? 1.5 : 1);
+    text(ctx, t.label, tx, y + 9, tabW, 11, on ? T.amber : T.muted, { align: 'center', weight: 'bold', tight: true, maxLines: 1 });
+    buttons.push({ act: 'mapTab', tab: t.id, x: tx, y: y - sc, w: tabW, h: tabH, disabled: false, layer: 'modal' });
+  });
+  const y0 = y + tabH + 10;
+  if (tab === 'hidden') return _drawHiddenTab(ctx, s, uiState, T, x, y0, w, buttons);
+
   const totalSeen = totalSiteSeenCount();
   const totalPoints = totalSiteCount();
-  const intro = `每个地点有 6–10 个探索点，危险度越高可进入的区域越多。出发前可带 1 把武器与最多 3 件道具；点位完成后可能遭遇随机敌人。`;
-  const introH = 16 + text(ctx, intro, x, y + 4, w, 10, T.dim, { tight: true, lineHeight: 14, maxLines: 3 });
-  text(ctx, `探索进度 ${totalSeen} / ${totalPoints}`, x, y + introH + 2, w, 11, T.amber, { mono: true, tight: true, maxLines: 1 });
-  let cy = y + introH + 20;
-  LOCATIONS.forEach((loc, i) => {
-    const col = i % 2, row = Math.floor(i / 2);
-    const tx = x + col * (colW + 16), ty = cy + row * (tileH + 6);
-    const selected = uiState.mapSelected === loc.id;
-    const seen = locSiteSeenCount(loc), total = locSiteTotal(loc);
-    const done = seen >= total;
-    const merchantHere = hasMerchantPoint(loc);
-    fillRound(ctx, tx, ty, colW, tileH, 5, selected ? 'rgba(255,191,102,0.16)' : T.panel2);
-    strokeRound(ctx, tx, ty, colW, tileH, 5, selected ? T.amber : T.line, selected ? 1.5 : 1);
-    text(ctx, `${loc.code} ${loc.name}`, tx + 8, ty + 6, colW - 16, 12, selected ? T.amber : T.text, { weight: 'bold', tight: true, maxLines: 1 });
-    text(ctx, `危险 ${loc.danger}/5 · ${total} 个探索点`, tx + 8, ty + 22, colW - 16, 10, loc.danger >= 4 ? T.red : T.muted, { mono: true, tight: true, maxLines: 1 });
-    text(ctx, done ? (merchantHere ? '全部探明 · 黑市仍开放' : '全部探明') : `已探明 ${seen}/${total}`, tx + 8, ty + 35, colW - 16, 9, done ? T.green : T.dim, { tight: true, maxLines: 1 });
-    buttons.push({ act: 'mapSelect', locId: loc.id, x: tx, y: ty - uiState.modalScrollY, w: colW, h: tileH, disabled: false, layer: 'modal' });
-  });
-  const detailY = cy + 7 * (tileH + 6) + 8;
+  let ly = y0;
+  ly += text(ctx, '四层 23 个地点从第 1 日起全部可进；深层只作高威胁确认，不是门票。全清后仍可进入，但本局无新点、无奖励。', x, ly, w, 10, T.dim, { tight: true, lineHeight: 14, maxLines: 3 }) + 2;
+  ly += text(ctx, `本局探索进度 ${totalSeen} / ${totalPoints}${s.ap < 1 ? ' · 行动点不足，先结束白昼' : ''}`, x, ly, w, 11, T.amber, { mono: true, tight: true, maxLines: 1 }) + 8;
+  if (!uiState.mapSelected) uiState.mapSelected = (s.flags && s.flags.lastMapLoc) || LOCATIONS[0].id;
+  const colW = (w - 10) / 2, tileH = 52;
+  for (const grp of LAYER_GROUPS) {
+    const locs = LOCATIONS.filter(grp.test);
+    if (!locs.length) continue;
+    const high = grp.id !== 'surface';
+    text(ctx, `${grp.name} · ${grp.sub}`, x, ly, w, 10.5, high ? T.red : T.amber, { weight: 'bold', tight: true, maxLines: 1 });
+    ly += 16;
+    locs.forEach((loc, i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const tx = x + col * (colW + 10), ty = ly + row * (tileH + 6);
+      const selected = uiState.mapSelected === loc.id;
+      const seen = locSiteSeenCount(loc), total = locSiteTotal(loc);
+      const done = seen >= total;
+      const merchantHere = hasMerchantPoint(loc);
+      fillRound(ctx, tx, ty, colW, tileH, 5, selected ? 'rgba(255,191,102,0.16)' : T.panel2);
+      strokeRound(ctx, tx, ty, colW, tileH, 5, selected ? T.amber : (high ? 'rgba(255,124,102,0.35)' : T.line), selected ? 1.5 : 1);
+      text(ctx, `${loc.code} ${loc.name}`, tx + 8, ty + 6, colW - 16, 12, selected ? T.amber : T.text, { weight: 'bold', tight: true, maxLines: 1 });
+      text(ctx, `危险 ${loc.danger}/10 · ${total} 点${high ? ' · 高威胁' : ''}`, tx + 8, ty + 22, colW - 16, 9.5, loc.danger >= 6 ? T.red : loc.danger >= 4 ? T.amber : T.muted, { mono: true, tight: true, maxLines: 1 });
+      text(ctx, done ? (merchantHere ? '全部探明 · 黑市仍开放' : '本局已全部探明') : `已探明 ${seen}/${total}${high ? ' · ' + highTag(grp) : ''}`, tx + 8, ty + 36, colW - 16, 9, done ? T.green : T.dim, { tight: true, maxLines: 1 });
+      buttons.push({ act: 'mapSelect', locId: loc.id, x: tx, y: ty - sc, w: colW, h: tileH, disabled: false, layer: 'modal' });
+    });
+    ly += Math.ceil(locs.length / 2) * (tileH + 6) + 8;
+  }
+
   const loc = locationById(uiState.mapSelected) || LOCATIONS[0];
   const w2 = getWeather(s.weather);
   const satCost = 8 + (w2.extraSat || 0);
@@ -967,24 +1136,263 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
   const seen = locSiteSeenCount(loc), total = locSiteTotal(loc);
   const done = seen >= total;
   const merchantHere = hasMerchantPoint(loc);
-  const canGo = s.phase === 'day' && s.ap >= 1 && s.ui.stage.type === 'camp' && locCanEnter(loc);
+  const high = isHighThreat(loc);
+  const grp = layerOfLoc(loc);
+  fillRound(ctx, x, ly, w, 1, 0, T.line);
+  ly += 8;
+  text(ctx, `${loc.name} · ${loc.en}`, x, ly, w, 13, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
+  ly += 20;
+  ly += text(ctx, `危险 ${loc.danger}/10 · ${total} 个常规探索点${merchantHere ? '（另含黑市商人）' : ''}${high ? ` · ${grp.name} · ${highTag(grp)}` : ''}`, x, ly, w, 10.5, loc.danger >= 6 ? T.red : T.amber, { mono: true, tight: true, lineHeight: 15, maxLines: 2 }) + 4;
+  ly += text(ctx, loc.desc, x, ly, w, 11, T.muted, { lineHeight: 16 }) + 6;
   const visitedNames = sitePointsOf(loc).filter(p => s.visited[p.id]).map(p => p.name);
-  text(ctx, `${loc.name} · ${loc.en}`, x, detailY, w, 13, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
-  let dy = detailY + 20;
-  dy += text(ctx, `危险 ${loc.danger}/5 · ${total} 个探索点${merchantHere ? '（含黑市商人）' : ''}`, x, dy, w, 11, loc.danger >= 4 ? T.red : T.amber, { mono: true, tight: true, maxLines: 1 }) + 6;
-  dy += text(ctx, loc.desc, x, dy, w, 11, T.muted, { lineHeight: 16 }) + 8;
-  dy += text(ctx, `探索记录 ${seen}/${total}：${visitedNames.length ? visitedNames.join('、') : `尚有 ${total} 处未探明`}`, x, dy, w, 10, T.dim, { tight: true, lineHeight: 15, maxLines: 3 }) + 8;
-  dy += text(ctx, `消耗：1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${s.satiety <= 0 || s.hydration <= 0 ? ' · 饥渴透支 生命 -6/项' : ''}`, x, dy, w, 10, T.dim, { tight: true, maxLines: 1 }) + 4;
-  dy += text(ctx, '首处探索点已包含在本次出发中；继续探索每处 −1 行动点 · 出发前可携带至多 3 件道具', x, dy, w, 10, T.amber, { tight: true, maxLines: 2 }) + 8;
-  buttons.push({ act: 'mapGo', locId: loc.id, x, y: dy - uiState.modalScrollY, w, h: 40, disabled: !canGo, layer: 'modal' });
-  fillRound(ctx, x, dy, w, 40, 6, canGo ? 'rgba(255,191,102,0.16)' : 'rgba(255,255,255,0.03)');
-  strokeRound(ctx, x, dy, w, 40, 6, canGo ? T.amber : T.line, 1);
-  const goLabel = canGo
-    ? (done && merchantHere ? `前往「${loc.name}」· 黑市仍开放 →` : `前往「${loc.name}」 →`)
-    : (done ? (merchantHere ? '全部探明 · 黑市仍开放（需白昼且有行动点）' : '此处已探明') : '仅白昼且有行动点时可外出');
-  text(ctx, goLabel, x, dy + 11, w, 13, canGo ? T.amber : T.dim, { align: 'center', weight: 'bold' });
-  return dy + 40;
-  /* SITE PATCH END */
+  ly += text(ctx, `探索记录 ${seen}/${total}：${visitedNames.length ? visitedNames.join('、') : `尚有 ${total} 处未探明`}`, x, ly, w, 10, T.dim, { tight: true, lineHeight: 15, maxLines: 3 }) + 6;
+  ly += text(ctx, `消耗：1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${s.satiety <= 0 || s.hydration <= 0 ? ' · 饥渴透支 生命 -6/项' : ''}`, x, ly, w, 10, T.dim, { tight: true, maxLines: 1 }) + 3;
+  ly += text(ctx, '首处探索点已包含在本次出发中；继续探索每处 −1 行动点 · 出发前可携带至多 3 件道具', x, ly, w, 10, T.amber, { tight: true, maxLines: 2 }) + 8;
+
+  const canGo = s.phase === 'day' && s.ap >= 1 && s.ui.stage.type === 'camp';
+  if (uiState.higherAsk === loc.id && high && !(s.higherAck && s.higherAck[grp.id])) {
+    fillRound(ctx, x, ly, w, 122, 6, 'rgba(255,124,102,0.10)');
+    strokeRound(ctx, x, ly, w, 122, 6, T.red, 1);
+    const ps = playerStats(s);
+    text(ctx, `高威胁区域 · ${grp.name}`, x + 10, ly + 8, w - 20, 12, T.red, { weight: 'bold', tight: true });
+    text(ctx, `敌人 ${grp.id === 'well' ? 'Lv6–Lv7' : grp.id === 'corridor' ? 'Lv8–Lv9' : 'Lv9–Lv10'} · ${highTag(grp)} · 当前生命 ${s.hp}/${s.maxHp} · 属性合计 ${ps ? ps.con + ps.str + ps.agi + ps.per : '?'}`, x + 10, ly + 26, w - 20, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
+    text(ctx, '确认不扣行动点、不触发战斗；可先回地表。确认后本局同层不再反复询问。', x + 10, ly + 54, w - 20, 9.5, T.dim, { tight: true, lineHeight: 13, maxLines: 2 });
+    const half = (w - 26) / 2;
+    _miniBtn(ctx, buttons, T, x + 10, ly + 80, half, 34, { title: '先回地表', enabled: true, act: 'higherBack', payload: {}, scroll: sc });
+    _miniBtn(ctx, buttons, T, x + 16 + half, ly + 80, half, 34, { title: '仍然进入', enabled: true, primary: true, act: 'higherGo', payload: { locId: loc.id }, scroll: sc });
+    ly += 130;
+    return ly;
+  }
+  buttons.push({ act: 'mapGo', locId: loc.id, x, y: ly - sc, w, h: 40, disabled: !canGo, layer: 'modal' });
+  fillRound(ctx, x, ly, w, 40, 6, canGo ? 'rgba(255,191,102,0.16)' : 'rgba(255,255,255,0.03)');
+  strokeRound(ctx, x, ly, w, 40, 6, canGo ? T.amber : T.line, 1);
+  const goLabel = canGo ? (high ? `前往「${loc.name}」（高威胁 · 需确认） →` : `前往「${loc.name}」 →`)
+    : (done ? '本局已全部探明（仍需白昼且有行动点）' : '仅白昼且有行动点时可外出');
+  text(ctx, goLabel, x, ly + 11, w, 13, canGo ? T.amber : T.dim, { align: 'center', weight: 'bold' });
+  return ly + 40;
+}
+
+function highTag(grp) {
+  if (grp.id === 'well') return '建议成长 第 8 日晨';
+  if (grp.id === 'corridor') return '建议成长 第 15 日晨';
+  return '建议成长 第 22 日晨';
+}
+
+function _drawHiddenTab(ctx, s, uiState, T, x, y, w, buttons) {
+  const sc = uiState.modalScrollY || 0;
+  const hv = V10.hiddenView(s);
+  let ly = y;
+  ly += text(ctx, '隐藏地图是主图之外的独立探索线：5 图 / 15 点 / 5 守卫 / 5 宝箱，不计入 107 条主档与 R 级，只给局内资源与隐藏发现。', x, ly, w, 10, T.dim, { tight: true, lineHeight: 14 }) + 3;
+  ly += text(ctx, `隐藏发现 ${hv.discovered}/5${hv.title ? ' · 称号「' + hv.title + '」' : ' · 五图全清授予「寻秘者」'} · 本局无籍者记号 ${hiddenMarksOf(s)}/3`, x, ly, w, 10.5, hv.discovered >= 5 ? T.green : T.amber, { tight: true, lineHeight: 15 }) + 8;
+  const canEnterBase = s.phase === 'day' && s.ap >= 1 && s.ui.stage.type === 'camp';
+  for (const it of hv.list) {
+    const h = 118;
+    fillRound(ctx, x, ly, w, h, 6, it.available ? 'rgba(255,191,102,0.07)' : 'rgba(255,255,255,0.025)');
+    strokeRound(ctx, x, ly, w, h, 6, it.available ? 'rgba(255,191,102,0.5)' : T.line, 1);
+    text(ctx, it.available ? `${it.id} ${it.name}` : `${it.id} · 未解锁`, x + 10, ly + 7, w - 108, 12.5, it.available ? T.amber : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+    text(ctx, it.available ? `守卫 ${it.guardLabel} · 宝箱 ${it.chestLabel}` : '条件未满足（不剧透守卫与奖励）', x + 10, ly + 24, w - 108, 9.5, it.available ? T.muted : T.dim, { tight: true, maxLines: 1 });
+    text(ctx, it.available ? it.desc : it.cond.text, x + 10, ly + 40, w - 108, 9.5, it.available ? T.muted : T.amber, { tight: true, lineHeight: 13, maxLines: 2 });
+    const progress = `隐藏点 ${it.pointsDone}/3 · 守卫${it.guardDefeated ? '已击败' : '未击败'} · 宝箱${it.chestOpened ? '已开' : '未开'}${it.cleared ? ' · 本局已清空' : ''}${it.permanent ? ' · 已永久记录' : ''}`;
+    text(ctx, progress, x + 10, ly + 74, w - 20, 9, it.cleared ? T.green : T.dim, { tight: true, maxLines: 1 });
+    if (!it.available) text(ctx, it.cond.text, x + 10, ly + 90, w - 20, 9.5, T.amber, { tight: true, lineHeight: 13, maxLines: 2 });
+    const btnEnabled = it.available && canEnterBase && !it.cleared;
+    _miniBtn(ctx, buttons, T, x + w - 96, ly + 38, 86, 40, {
+      title: it.cleared ? '已清空' : it.available ? (canEnterBase ? '进入 · 1 AP' : '需白昼 AP') : '未解锁',
+      hint: btnEnabled ? '首点含在进入费用中' : '',
+      enabled: btnEnabled, primary: btnEnabled, act: 'hiddenEnter', payload: { mapId: it.id }, scroll: sc
+    });
+    ly += h + 8;
+  }
+  return ly;
+}
+
+/* ============================================================
+   V2.10 档案室弹窗（modal = 'archive'）
+   ============================================================ */
+function _drawArchiveContent(ctx, s, uiState, T, mx, top, mw, buttons) {
+  const av = V10.archiveView();
+  const padX = mx + 14, cw = mw - 28;
+  let ly = top;
+  ly += text(ctx, `${av.rank.label} ${av.rank.title} · 档案值 ${av.xp} / ${av.totalPoints} · 已归档 ${av.totalDone}/${av.total} 条`, padX, ly, cw, 12, T.amber, { weight: 'bold', tight: true, lineHeight: 16 }) + 2;
+  ly += text(ctx, av.rank.next != null ? `下一级需 ${av.rank.next} 分，还差 ${av.rank.toNext} 分 · 本局整备位 ${av.slots}` : '已达成 R10 · 长夜归档员', padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 6;
+  fillRound(ctx, padX, ly, cw, 8, 4, 'rgba(255,255,255,0.07)');
+  fillRound(ctx, padX, ly, Math.max(3, cw * av.rank.progress), 8, 4, T.amber);
+  ly += 16;
+
+  ly += text(ctx, '六库收藏（首次归档给分；107 条 / 1332 分）', padX, ly, cw, 11, T.amber, { weight: 'bold', tight: true }) + 4;
+  for (const lib of av.libs) {
+    ly += text(ctx, `${lib.name} ${lib.done}/${lib.total} · 已得 ${lib.pts} 分`, padX, ly, cw, 10.5, lib.done >= lib.total ? T.green : T.text, { weight: 'bold', tight: true }) + 2;
+    for (const e of lib.items) {
+      ly += text(ctx, `${e.done ? '■' : '□'} ${e.name}${e.deep ? '（深层）' : ''} · ${e.pts} 分`, padX + 8, ly, cw - 8, 9.5, e.done ? T.muted : T.dim, { tight: true, lineHeight: 13, maxLines: 1 });
+    }
+    ly += 6;
+  }
+
+  ly += text(ctx, 'R1–R10 阈值与解锁（全部从首日可见，未达成显示未归档）', padX, ly, cw, 11, T.amber, { weight: 'bold', tight: true }) + 4;
+  for (const r of av.ranks) {
+    ly += text(ctx, `${r.reached ? '●' : '○'} R${r.rank} ${r.title} · ${r.need} 分 · ${r.note}`, padX + 2, ly, cw - 4, 9.5, r.reached ? T.green : T.dim, { tight: true, lineHeight: 14 }) + 1;
+  }
+  ly += 8;
+
+  ly += text(ctx, `整备协议（新局整备时选择 · 当前整备位 ${av.slots} 个 · 每种每局最多 1 个）`, padX, ly, cw, 11, T.amber, { weight: 'bold', tight: true, lineHeight: 16 }) + 4;
+  for (const p of av.protocols) {
+    ly += text(ctx, `${p.unlocked ? '●' : '○'} ${p.name}：${p.desc}（${p.costDesc}）· ${p.unlocked ? '已解锁' : '未解锁：' + p.unlockText}`, padX + 2, ly, cw - 4, 9.5, p.unlocked ? T.muted : T.dim, { tight: true, lineHeight: 14 }) + 2;
+  }
+  ly += 8;
+
+  const cleared = V10.DEPTH_ORDER.filter(d => av.clearedByDepth[d]);
+  ly += text(ctx, `已通过最终日：${cleared.length ? cleared.map(d => `${V10.DEPTHS[d].key} ${V10.DEPTHS[d].name}`).join('、') : '尚无'}`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 2;
+  const recs = V10.ORIGIN_ORDER_V10.filter(id => av.originRecords[id]).map(id => (ORIGINS[id] || V10.ORIGINS_EXTRA[id] || {}).name || id);
+  ly += text(ctx, `出身记录：${recs.length ? recs.join('、') : '尚无（以某出身完成任一最终结局后写入）'}`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15, maxLines: 2 }) + 2;
+  const hid = V10.HIDDEN_ORDER.filter(k => av.hiddenFound[k]);
+  ly += text(ctx, `隐藏发现 ${av.hiddenDiscovered}/5：${hid.length ? hid.map(k => `${k} ${V10.HIDDEN_MAPS[k].name}`).join('、') : '尚无'}`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15, maxLines: 2 }) + 8;
+  return ly;
+}
+
+/* ============================================================
+   V2.10 开局整备屏（uiState.prep）：7 出身 / D1–D4 / 整备协议
+   ============================================================ */
+export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
+  const VH = view.h;
+  const T = THEME.day;
+  const buttons = [];
+  uiState.buttons = buttons;
+  uiState.view = { w: VW, h: VH };
+  const bg = ctx.createLinearGradient(0, 0, 0, VH);
+  bg.addColorStop(0, T.skyA);
+  bg.addColorStop(0.42, T.skyB);
+  bg.addColorStop(0.8, T.bg);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, VW, VH);
+
+  const av = V10.archiveView();
+  if (!V10.depthUnlocked(prep.depth, V10.loadArchive())) prep.depth = 1;
+  if (!V10.originUnlocked(prep.origin, V10.loadArchive())) prep.origin = 'scav';
+  const slots = av.slots;
+  if (prep.protocols.length > slots) prep.protocols = prep.protocols.slice(0, slots);
+  prep.protocols = prep.protocols.filter(pid => {
+    const p = V10.PROTOCOLS[pid];
+    return p && V10.protocolUnlocked(p, V10.loadArchive());
+  });
+
+  text(ctx, '流放前整备 · PRE-RUN PREP', 14, 12, VW - 28, 10, T.amber, { mono: true, tight: true });
+  text(ctx, '选择流放深度、出身与整备协议', 14, 26, VW - 28, 18, T.text, { weight: 'bold', tight: true });
+  text(ctx, `${av.rank.label} ${av.rank.title} · 档案值 ${av.xp} · 整备位 ${slots} · 六库 ${av.totalDone}/${av.total}`, 14, 52, VW - 28, 10, T.muted, { mono: true, tight: true, maxLines: 1 });
+
+  const bodyTop = 72;
+  const footerH = 76;
+  const bodyH = VH - bodyTop - footerH;
+  uiState.prepRect = { x: 0, y: bodyTop, w: VW, h: bodyH };
+  if (!Number.isFinite(uiState.prepScrollY)) uiState.prepScrollY = 0;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, bodyTop, VW, bodyH);
+  ctx.clip();
+  ctx.translate(0, -uiState.prepScrollY);
+  const sc = uiState.prepScrollY;
+  const px = 12, cw = VW - 24;
+  let ly = bodyTop + 4;
+
+  /* ① 深度 */
+  text(ctx, '① 流放深度（前一层最终日成功后解锁下一层；第 7/14/21 夜自动续行，不提前结算）', px, ly, cw, 10.5, T.amber, { weight: 'bold', tight: true, lineHeight: 15, maxLines: 2 });
+  ly += 22;
+  for (const d of V10.DEPTH_ORDER) {
+    const dep = V10.DEPTHS[d];
+    const unlocked = V10.depthUnlocked(d, V10.loadArchive());
+    const sel = prep.depth === d;
+    const h = 52;
+    fillRound(ctx, px, ly, cw, h, 6, sel ? 'rgba(255,191,102,0.16)' : unlocked ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.02)');
+    strokeRound(ctx, px, ly, cw, h, 6, sel ? T.amber : T.line, sel ? 1.5 : 1);
+    text(ctx, `${sel ? '●' : '○'} D${d} ${dep.name} · ${dep.finalDay} 日 · 最终夜 ${dep.bossName}（战力 ${dep.bossPower}）`, px + 10, ly + 8, cw - 20, 11.5, sel ? T.amber : unlocked ? T.text : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+    const sub = unlocked ? dep.desc : `未解锁：完成 ${V10.DEPTHS[d - 1].key} ${V10.DEPTHS[d - 1].name} 最终日成功`;
+    text(ctx, sub, px + 10, ly + 26, cw - 20, 9.5, unlocked ? T.muted : T.dim, { tight: true, maxLines: 2 });
+    buttons.push({ act: 'prepDepth', depth: d, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
+    ly += h + 6;
+  }
+
+  /* ② 出身 */
+  ly += 4;
+  text(ctx, '② 出身（7 名 · 初始三出身 + 各深度最终日解锁；新出身完成任一最终结局才留下记录）', px, ly, cw, 10.5, T.amber, { weight: 'bold', tight: true, lineHeight: 15, maxLines: 2 });
+  ly += 22;
+  const colW = (cw - 8) / 2;
+  V10.ORIGIN_ORDER_V10.forEach((id, i) => {
+    const o = ORIGINS[id];
+    if (!o) return;
+    const col = i % 2, row = Math.floor(i / 2);
+    const ox = px + col * (colW + 8), oy = ly + row * (64 + 6);
+    const unlocked = V10.originUnlocked(id, V10.loadArchive());
+    const sel = prep.origin === id;
+    fillRound(ctx, ox, oy, colW, 64, 6, sel ? 'rgba(255,191,102,0.16)' : unlocked ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.02)');
+    strokeRound(ctx, ox, oy, colW, 64, 6, sel ? T.amber : T.line, sel ? 1.5 : 1);
+    text(ctx, `${sel ? '●' : '○'} ${o.name}`, ox + 8, oy + 6, colW - 16, 12, sel ? T.amber : unlocked ? T.text : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+    const a = o.attrs || {};
+    const line2 = unlocked ? `${a.con}/${a.str}/${a.agi}/${a.per} · 生命 ${o.hp + a.con} · ${o.perkName || ''}` : V10.originUnlockText(id);
+    text(ctx, line2, ox + 8, oy + 24, colW - 16, 9, unlocked ? T.muted : T.dim, { tight: true, maxLines: 1 });
+    text(ctx, unlocked ? (o.perkDesc || '') : '完成对应深度后可选', ox + 8, oy + 39, colW - 16, 8.5, unlocked ? T.dim : T.dim, { tight: true, lineHeight: 12, maxLines: 2 });
+    buttons.push({ act: 'prepOrigin', originId: id, x: ox, y: oy - sc, w: colW, h: 64, disabled: false, layer: 'prep' });
+  });
+  ly += Math.ceil(V10.ORIGIN_ORDER_V10.length / 2) * 70 + 6;
+
+  /* ③ 整备协议 */
+  text(ctx, `③ 整备协议 · 已选 ${prep.protocols.length}/${slots}（出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断）`, px, ly, cw, 10.5, T.amber, { weight: 'bold', tight: true, lineHeight: 15, maxLines: 2 });
+  ly += 22;
+  for (const p of av.protocols) {
+    const sel = prep.protocols.includes(p.id);
+    const h = 46;
+    fillRound(ctx, px, ly, cw, h, 5, sel ? 'rgba(255,191,102,0.14)' : 'rgba(255,255,255,0.03)');
+    strokeRound(ctx, px, ly, cw, h, 5, sel ? T.amber : T.line, sel ? 1.5 : 1);
+    text(ctx, `${sel ? '■' : '□'} ${p.name} · ${p.desc}（${p.costDesc}）`, px + 10, ly + 7, cw - 80, 10.5, p.unlocked ? (sel ? T.amber : T.text) : T.dim, { weight: 'bold', tight: true, maxLines: 1 });
+    const sub = p.unlocked ? (sel ? '已选 · 再次点击取消' : '点击选择') : `未解锁：${p.unlockText}`;
+    text(ctx, sub, px + 10, ly + 25, cw - 80, 9, p.unlocked ? T.muted : T.dim, { tight: true, maxLines: 1 });
+    buttons.push({ act: 'prepProtocol', pid: p.id, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
+    ly += h + 5;
+  }
+
+  /* ④ 汇总 */
+  ly += 6;
+  const o = ORIGINS[prep.origin];
+  if (o) {
+    const kit = { ...(o.kit || {}) };
+    for (const pid of prep.protocols) {
+      const p = V10.PROTOCOLS[pid];
+      if (!p) continue;
+      for (const k of Object.keys(p.cost || {})) kit[k] = Math.max(0, (kit[k] || 0) - p.cost[k]);
+      for (const k of Object.keys(p.fx || {})) {
+        if (k === 'oldCloth') continue;
+        kit[k] = Math.min(k === 'water' ? 9 : k === 'ammo' ? 30 : 9, (kit[k] || 0) + p.fx[k]);
+      }
+    }
+    const a = o.attrs || {};
+    const dep = V10.DEPTHS[prep.depth];
+    fillRound(ctx, px, ly, cw, 96, 6, T.panel2);
+    strokeRound(ctx, px, ly, cw, 96, 6, T.line, 1);
+    text(ctx, `出发摘要 · ${dep.key} ${dep.name} · ${dep.finalDay} 日 · 最终夜 ${dep.bossName}`, px + 10, ly + 8, cw - 20, 11, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
+    text(ctx, `出身 ${o.name}：体${a.con} 力${a.str} 敏${a.agi} 感${a.per}（总 ${a.con + a.str + a.agi + a.per}）· 生命 ${o.hp + a.con} · 饱食 ${o.satiety} · 水分 ${o.hydration}`, px + 10, ly + 26, cw - 20, 9.5, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
+    text(ctx, `初始物资：口粮 ${kit.food || 0} · 净水 ${kit.water || 0} · 急救包 ${kit.med || 0} · 9mm ${kit.ammo || 0} · 废铁 ${kit.scrap || 0} · 元件 ${kit.parts || 0} · 瓶盖 ${kit.caps || 0} · 生锈铁管 / 无甲`, px + 10, ly + 46, cw - 20, 9.5, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
+    text(ctx, `被动：${o.perkName} — ${o.perkDesc}`, px + 10, ly + 72, cw - 20, 9, T.dim, { tight: true, lineHeight: 13, maxLines: 2 });
+    ly += 104;
+  }
+  ctx.restore();
+  uiState.prepScrollMax = Math.max(0, ly - bodyTop - bodyH);
+  uiState.prepScrollY = Math.max(0, Math.min(uiState.prepScrollMax, uiState.prepScrollY));
+  if (uiState.prepScrollMax > 0) {
+    const thumbH = Math.max(24, bodyH * (bodyH / (ly - bodyTop)));
+    const ty = bodyTop + (bodyH - thumbH) * (uiState.prepScrollY / uiState.prepScrollMax);
+    fillRound(ctx, VW - 4, ty, 2, thumbH, 1, 'rgba(255,191,102,0.45)');
+  }
+  const fy = VH - 64;
+  fillRound(ctx, 0, VH - footerH, VW, footerH, 0, T.bg);
+  ctx.fillStyle = T.line;
+  ctx.fillRect(0, VH - footerH, VW, 1);
+  _miniBtn(ctx, buttons, T, 12, fy, 104, 46, { title: '返回', hint: '回到出身选择', enabled: true, act: 'prepBack', payload: {}, scroll: 0, layer: 'prep' });
+  const dep = V10.DEPTHS[prep.depth];
+  const oo = ORIGINS[prep.origin];
+  _miniBtn(ctx, buttons, T, 124, fy, VW - 136, 46, {
+    title: `出发 · ${dep.key} ${dep.name} · ${dep.finalDay} 日 →`,
+    hint: `${oo ? oo.name : ''} · 协议 ${prep.protocols.length}/${slots} · 进入第 1 日`,
+    enabled: true, primary: true, act: 'prepStart', payload: {}, scroll: 0, layer: 'prep'
+  });
+  return buttons;
 }
 
 /* ============================================================
@@ -1115,7 +1523,7 @@ function _drawCraftContent(ctx, s, uiState, T, mx, top, mw, buttons) {
   const sc = uiState.modalScrollY || 0;
   let ly = top;
   ly += text(ctx, `统一配方：${recipeText(s)}`, padX, ly, cw, 11, T.amber, { weight: 'bold', tight: true, lineHeight: 16 }) + 4;
-  ly += text(ctx, `图纸 ${blueprintCount()}/5（跨局永久保存）· 有工作台即可制作，不消耗行动点；每种武器本局限一把。`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 8;
+  ly += text(ctx, `图纸 ${blueprintCount()}/5（跨局永久保存）· 不消耗行动点；每种武器本局限一把。无工作台可简易合成（废铁 +3、木头 +1）；无图纸可试制（废铁 +2、木头 +1，产物相同但不解锁图纸），两者叠加 +5 废铁 +2 木头。`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 8;
   const list = craftList(s);
   for (const it of list) {
     const ok = it.status.ok;
@@ -1125,9 +1533,11 @@ function _drawCraftContent(ctx, s, uiState, T, mx, top, mw, buttons) {
     strokeRound(ctx, padX, ly, cw, rh, 5, ok ? 'rgba(255,191,102,0.55)' : T.line, 1);
     text(ctx, it.name, padX + 8, ly + 6, cw - 100, 12, ok ? T.text : T.dim, { weight: 'bold', tight: true });
     text(ctx, it.line, padX + 8, ly + 22, cw - 100, 9.5, T.muted, { tight: true, maxLines: 1 });
-    const statusText = ok ? '可制作 · 材料齐备' : it.status.reason;
+    const modeTag = (it.status.simple && it.status.trial) ? '营地简易试制' : it.status.simple ? '营地简易合成' : it.status.trial ? '试制（未用图纸）' : '工作台原价';
+    const costTag = it.status.cost ? ` · 废铁 ${it.status.cost.scrap} / 木头 ${it.status.cost.wood}` : '';
+    const statusText = (ok ? `可制作 · ${modeTag}${costTag}` : `${it.status.reason} · ${modeTag}${costTag}`);
     text(ctx, statusText, padX + 8, ly + 39, cw - 100, 9.5, ok ? T.green : (locked ? T.amber : T.dim), { tight: true, lineHeight: 13, maxLines: 2 });
-    const btnLabel = it.status.owned ? '已拥有' : (locked ? '需图纸' : '制作');
+    const btnLabel = it.status.owned ? '已拥有' : (it.status.trial ? '试制' : '制作');
     _miniBtn(ctx, buttons, T, padX + cw - 86, ly + 18, 78, 38, {
       title: btnLabel, hint: ok ? '消耗配方材料' : '', enabled: ok, primary: ok,
       act: 'craftWeapon', payload: { weaponId: it.id }, scroll: sc
@@ -1145,8 +1555,9 @@ function _drawCraftContent(ctx, s, uiState, T, mx, top, mw, buttons) {
     text(ctx, it.name, padX + 8, ly + 6, cw - 100, 12, ok ? T.text : T.dim, { weight: 'bold', tight: true });
     text(ctx, it.line, padX + 8, ly + 22, cw - 100, 9.5, T.muted, { tight: true, maxLines: 1 });
     text(ctx, `配方：${it.recipe}`, padX + 8, ly + 37, cw - 100, 9.5, T.muted, { tight: true, maxLines: 1 });
-    const statusText = ok ? '可制作 · 材料齐备' : it.status.reason;
-    text(ctx, statusText, padX + 8, ly + 52, cw - 100, 9.5, ok ? T.green : (it.status.owned ? T.dim : T.amber), { tight: true, maxLines: 1 });
+    const armorSoft = Boolean(it.soft);
+    const statusText = (ok ? `可制作 · ${armorSoft ? '营地简易合成（废铁 +3、木头 +1）' : '工作台原价'}` : `${it.status.reason}${armorSoft ? ' · 简易合成另计 +3 废铁 +1 木头' : ''}`);
+    text(ctx, statusText, padX + 8, ly + 52, cw - 100, 9.5, ok ? T.green : (it.status.owned ? T.dim : T.amber), { tight: true, maxLines: 2 });
     _miniBtn(ctx, buttons, T, padX + cw - 86, ly + 20, 78, 38, {
       title: it.status.owned ? '已拥有' : '缝制', enabled: ok, primary: ok,
       act: 'craftArmor', payload: { armorId: it.id }, scroll: sc
@@ -1178,10 +1589,11 @@ function _drawCombat(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   const mx = 12, my = 24, mw = VW - 24, mh = VH - 48;
   fillRound(ctx, mx, my, mw, mh, 10, T.panel);
   strokeRound(ctx, mx, my, mw, mh, 10, T.red, 1.5);
-  const head = fighting ? `随机遭遇 · 第 ${v.round} 回合` : v.stage === 'victory' ? '遭遇战 · 胜利' : '遭遇战 · 撤退成功';
+  const isHiddenFight = Boolean(v.context && v.context.hiddenMap);
+  const head = fighting ? (isHiddenFight ? `隐藏守卫战 · 第 ${v.round} 回合` : `随机遭遇 · 第 ${v.round} 回合`) : (isHiddenFight ? '隐藏守卫战' : '遭遇战') + (v.stage === 'victory' ? ' · 胜利' : ' · 撤退成功');
   text(ctx, head, mx + 14, my + 10, mw - 28, 16, fighting ? T.red : T.amber, { weight: 'bold', tight: true });
   const charName = fighting ? `${v.enemyName} · ${v.levelLabel} ${v.familyLabel}` : v.stage === 'victory' ? `${v.enemyName} · 已击倒` : `${v.enemyName} · 已甩开`;
-  text(ctx, `${charName} · 危险度 ${v.danger}/5 · 威胁 ${v.threat}`, mx + 14, my + 32, mw - 28, 11, T.muted, { tight: true, maxLines: 1 });
+  text(ctx, `${charName} · 危险度 ${v.danger}/10 · 威胁 ${v.threat}`, mx + 14, my + 32, mw - 28, 11, T.muted, { tight: true, maxLines: 1 });
 
   const top = my + 52;
   const bodyH = mh - 66;
@@ -1286,6 +1698,12 @@ function _drawCombat(ctx, s, uiState, T, VH, buttons, capsuleBox) {
       enabled: v.canBandage, act: 'combatHealBandage', payload: {}, scroll: sc
     });
     ly += 56;
+    _miniBtn(ctx, buttons, T, px, ly, cw, 42, {
+      title: v.stopBleedUsed ? '应急止血（本场已用）' : `应急止血 · +${v.stopBleedHeal || 4} 生命`,
+      hint: v.stopBleedUsed ? '每场战斗只能应急止血一次' : (v.stopBleedReason || '消耗本轮行动 · 敌方立即行动 · 每场 1 次'),
+      enabled: Boolean(v.canStopBleed), act: 'combatStopBleed', payload: {}, scroll: sc
+    });
+    ly += 50;
     _miniBtn(ctx, buttons, T, px, ly, cw, 44, {
       title: `撤退 · 成功率 ${Math.round(v.retreatChance * 100)}%`,
       hint: '消耗本轮行动 · 失败后敌方按意图行动', enabled: v.canRetreat, act: 'combatRetreat', payload: {}, scroll: sc
@@ -1364,20 +1782,21 @@ function _drawMerchant(ctx, s, uiState, T, VH, buttons, capsuleBox) {
 
   // 武器购买
   ly += 4;
-  ly += text(ctx, '武器 · 本局每种限一把 · 图纸武器需先解锁图纸', px, ly, cw, 10, T.amber, { weight: 'bold', tight: true }) + 6;
+  ly += text(ctx, '武器 · 本局每种限一把 · 有图纸按原价；无图纸可溢价买成品（×1.5 取整到 5 瓶盖，不解锁图纸）', px, ly, cw, 10, T.amber, { weight: 'bold', tight: true, lineHeight: 14, maxLines: 2 }) + 6;
   for (const w of mv.buyWeapons) {
     const st = w.status;
     const locked = Boolean(st.locked);
+    const markup = Boolean(st.markup);
     const rh = 58;
     fillRound(ctx, px, ly, cw, rh, 5, locked ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.035)');
     strokeRound(ctx, px, ly, cw, rh, 5, T.line, 1);
     text(ctx, w.name, px + 8, ly + 5, cw - 130, 12, locked ? T.dim : T.text, { weight: 'bold', tight: true });
     text(ctx, w.line, px + 8, ly + 21, cw - 130, 9, T.muted, { tight: true, maxLines: 1 });
-    const statusLine = st.canBuy ? `可买 · −${st.price} 瓶盖` : `${st.reason}${locked ? ` · 来源：${w.blueprintSource}` : ''}`;
-    text(ctx, statusLine, px + 8, ly + 35, cw - 130, 9, st.canBuy ? T.green : (locked ? T.amber : T.dim), { tight: true, lineHeight: 12, maxLines: 2 });
+    const statusLine = st.canBuy ? `${markup ? '无图纸溢价（成品）' : '可买'} · −${st.price} 瓶盖${w.blueprintSource ? ' · 图纸来源：' + w.blueprintSource : ''}` : `${st.reason}${w.blueprintSource ? ` · 来源：${w.blueprintSource}` : ''}`;
+    text(ctx, statusLine, px + 8, ly + 35, cw - 130, 9, st.canBuy ? (markup ? T.amber : T.green) : (st.owned || st.blockedToday ? T.dim : T.amber), { tight: true, lineHeight: 12, maxLines: 2 });
     _miniBtn(ctx, buttons, T, px + cw - 112, ly + 10, 104, 38, {
-      title: st.canBuy ? `买入 −${st.price}` : (locked ? '锁 · 需图纸' : (st.owned ? '已拥有' : `买入 −${st.price}`)),
-      hint: st.canBuy ? '本局永久持有' : (st.reason || ''),
+      title: st.canBuy ? (markup ? `溢价 −${st.price}` : `买入 −${st.price}`) : (st.owned ? '已拥有' : (st.blockedToday ? '今日已买' : `买入 −${st.price}`)),
+      hint: st.canBuy ? (markup ? '无图纸 · 溢价成品' : '本局永久持有') : (st.reason || ''),
       enabled: st.canBuy, primary: st.canBuy, act: 'merchantBuyWeapon', payload: { weaponId: w.id }, scroll: sc
     });
     ly += rh + 6;

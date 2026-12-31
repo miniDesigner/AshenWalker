@@ -8,7 +8,7 @@ import { drawLoadingSteam } from '../ui/ExtraVectors.js';
 import { HEALTH_ADVICE_TEXT, ageIconLayout, AGE_ICON_PATH } from '../system/ComplianceSystem.js';
 import { normalizeSafeArea } from '../system/SafeArea.js';
 import { computeCapsuleBox, readWxCapsule } from '../system/CapsuleSafe.js';
-import { initPlayMode, enterPlay, renderPlay, handlePlayTap, handlePlayDrag, hasSavedRun } from './PlayMode.js';
+import { initPlayMode, enterPlay, enterPrep, renderPlay, handlePlayTap, handlePlayDrag, hasSavedRun } from './PlayMode.js';
 
 export class Game {
   constructor(opts) {
@@ -135,7 +135,7 @@ export class Game {
     if (hit && applyHitToState(this.state, hit)) {
       // 起始三界面 → 完整玩法模式衔接
       if (this.state.scene === 'camp' && this.state.briefingSeen) {
-        enterPlay(this, this.state.selectedOrigin);
+        enterPrep(this, this.state.selectedOrigin);
       } else if (this.state.scene === 'start' && hit.node.name === 'bind:startBtn' && this.uiState) {
         // 有存档时提供直接续玩入口（无存档仍走出身选择）
         if (hasSavedRun() && this.state.scene === 'origin') enterPlay(this, null);
@@ -152,6 +152,8 @@ export class Game {
   }
 
   enterPlay(originKey = null) { return enterPlay(this, originKey); }
+
+  enterPrep(originKey = null) { return enterPrep(this, originKey); }
 
   step() {
     this.tick += 1;

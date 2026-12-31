@@ -78,12 +78,15 @@ export function itemBuyStatus(s, key) {
   const g = MERCHANT_GOODS[key];
   if (!g) return { canBuy: false, reason: '无此商品', price: 0, left: 0 };
   const left = Math.max(0, g.dailyStock - boughtOf(s, key));
-  if (left < 1) return { canBuy: false, reason: '今日售罄 · 明日刷新', price: g.buy, left };
-  if (s.caps < g.buy) return { canBuy: false, reason: `瓶盖不足（差 ${g.buy - s.caps}）`, price: g.buy, left };
+  /* V2.10 铁锈帮逃徒：口粮/净水/绷带/武器零件单价 −1（最低 1） */
+  const discount = (E.getOrigin(s).bonus || {}).marketDiscount || 0;
+  const price = Math.max(1, g.buy - discount);
+  if (left < 1) return { canBuy: false, reason: '今日售罄 · 明日刷新', price, left, discount };
+  if (s.caps < price) return { canBuy: false, reason: `瓶盖不足（差 ${price - s.caps}）`, price, left, discount };
   const cap = key === 'weaponParts' ? MATERIAL_CAPS.weaponParts : MATERIAL_CAPS.bandage;
   const cur = key === 'weaponParts' ? ((s.craft && s.craft.weaponParts) || 0) : avail(s, key);
-  if (cur >= cap) return { canBuy: false, reason: '已达携带上限', price: g.buy, left };
-  return { canBuy: true, reason: '', price: g.buy, left };
+  if (cur >= cap) return { canBuy: false, reason: '已达携带上限', price, left, discount };
+  return { canBuy: true, reason: '', price, left, discount };
 }
 
 export function buyItem(key) {
@@ -146,13 +149,13 @@ export function weaponBuyStatus(s, wid) {
   if (!m) return { canBuy: false, reason: '无此武器', price: 0, owned: false };
   const owned = ownedWeapons(s).includes(wid);
   if (m.buy <= 0) return { canBuy: false, reason: '不出售 · 旧货不收', price: 0, owned };
-  if (m.blueprint && !hasBlueprint(m.blueprint)) {
-    return { canBuy: false, reason: '锁 · 需图纸', locked: true, price: m.buy, owned, name: w.name };
-  }
-  if (owned) return { canBuy: false, reason: '已拥有', owned: true, price: m.buy, name: w.name };
-  if (boughtOf(s, wid) >= 1) return { canBuy: false, reason: '当日已买过 · 次日可回购', blockedToday: true, price: m.buy, owned, name: w.name };
-  if (s.caps < m.buy) return { canBuy: false, reason: `瓶盖不足（差 ${m.buy - s.caps}）`, price: m.buy, owned, name: w.name };
-  return { canBuy: true, reason: '', price: m.buy, owned, name: w.name };
+  /* V2.10 软限制：无图纸可按 ×1.5 向 5 瓶盖取整的溢价买同款成品，仍不解锁图纸 */
+  const markup = Boolean(m.blueprint && !hasBlueprint(m.blueprint));
+  const price = markup ? Math.ceil((m.buy * 1.5) / 5) * 5 : m.buy;
+  if (owned) return { canBuy: false, reason: '已拥有', owned: true, price, markup, name: w.name };
+  if (boughtOf(s, wid) >= 1) return { canBuy: false, reason: '当日已买过 · 次日可回购', blockedToday: true, price, owned, markup, name: w.name };
+  if (s.caps < price) return { canBuy: false, reason: `瓶盖不足（差 ${price - s.caps}）${markup ? ' · 溢价无图纸' : ''}`, price, owned, markup, name: w.name };
+  return { canBuy: true, reason: '', price, owned, markup, name: w.name };
 }
 
 export function buyWeapon(wid) {
@@ -164,7 +167,7 @@ export function buyWeapon(wid) {
   s.caps = Math.max(0, s.caps - status.price);
   s.weapons.push(wid);
   s.merchant.bought[wid] = (s.merchant.bought[wid] || 0) + 1;
-  E.addLog(`黑市买入：${status.name} 已入库（−${status.price} 瓶盖）。`, 'good');
+  E.addLog(`黑市买入：${status.name} 已入库（−${status.price} 瓶盖${status.markup ? '；无图纸溢价购买，不解锁图纸' : ''}）。`, 'good');
   E.saveGame();
   return { ok: true, price: status.price };
 }

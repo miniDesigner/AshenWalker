@@ -59,7 +59,7 @@ function tapAct(game, act, pred = () => true) {
 /* ============================================================
    数据与公式
    ============================================================ */
-test('数据：9 把固定伤害武器、5 张图纸、7 种可制作、18 个等级敌人与概率公式', () => {
+test('数据：9 把固定伤害武器、5 张图纸、7 种可制作、31 个等级敌人与概率公式', () => {
   memoryEngine();
   assert.equal(E.WEAPON_ORDER.length, 8);
   assert.equal(Object.keys(E.WEAPONS).length, 9);
@@ -81,16 +81,23 @@ test('数据：9 把固定伤害武器、5 张图纸、7 种可制作、18 个�
   assert.deepEqual(E.CRAFT_RECIPE, { weaponParts: 1, scrap: 3, pipe: 1, wood: 1 });
   assert.deepEqual(E.BLUEPRINT_ORDER, ['shotgun', 'autoRifle', 'chainsaw', 'sniper', 'machineGun']);
   assert.deepEqual(E.MATERIAL_CAPS, { weaponParts: 30, pipe: 99, wood: 99, oldCloth: 99, bandage: 9 });
-  assert.equal(Object.keys(E.MATERIAL_POOLS).length, 14);
+  assert.equal(Object.keys(E.MATERIAL_POOLS).length, 23);
   const bpPoints = { shotgun: 'gun-backstore', autoRifle: 'gang-tower', chainsaw: 'gang-garage', sniper: 'ruin-roof', machineGun: 'mil-garage' };
   for (const [id, pointId] of Object.entries(bpPoints)) {
     const loc = E.locationById(E.BLUEPRINTS[id].locId);
     assert.ok(E.sitePointsOf(loc).some(p => p.id === pointId), `${id} 图纸点 ${pointId} 应真实存在`);
     assert.equal(E.BLUEPRINTS[id].pointId, pointId);
   }
-  // 18 个具名敌人：五类 × 五级（V2.5 §5.2 / V2.6 §3.1）
+  // 31 个具名敌人：Lv1–Lv5 地表 23（五类 × 五级 + 首周犬类 / 拾荒者补充）+ Lv6–Lv10 深层 8（V2.10）
   const enemies = E.ENEMIES;
-  assert.equal(Object.keys(enemies).length, 18);
+  assert.equal(Object.keys(enemies).length, 31);
+  for (const [id, def] of Object.entries(enemies)) {
+    assert.equal(def.level, Number(String(id).match(/\d+$/)[0]), id + ' 等级应与 id 尾号一致');
+  }
+  assert.deepEqual([enemies.giantRat6.hp, enemies.giantRat6.atk], [66, 35]);
+  assert.deepEqual([enemies.corridorChimera8.hp, enemies.corridorChimera8.skills.map(x => x.damage)], [134, [36, 30]]);
+  assert.deepEqual([enemies.nightRat10.hp, enemies.nightRat10.atk], [108, 45]);
+  assert.equal(E.LEVEL_DODGE[10], 0.36);
   assert.deepEqual([enemies.rat1.hp, enemies.rat1.atk], [8, 4]);
   assert.deepEqual([enemies.roach1.hp, enemies.roach1.atk], [6, 3]);
   assert.deepEqual([enemies.chimera4.hp, enemies.chimera4.atk], [92, 31]);
@@ -99,9 +106,9 @@ test('数据：9 把固定伤害武器、5 张图纸、7 种可制作、18 个�
   assert.deepEqual(enemies.chimera5.skills.map(s => [s.id, s.damage, s.weight, s.hits]), [
     ['boneClaw', 36, 35, 1], ['strongAcid', 32, 25, 1], ['glandBurst', 26, 15, 1], ['frenzyClaw', 19, 25, 2]
   ]);
-  for (const d of [1, 2, 3, 4, 5]) {
-    assert.equal(E.encounterChance(d), Math.round((0.10 + 0.03 * d) * 1000) / 1000);
-    assert.equal(E.retreatChance(d), Math.round((0.65 - 0.05 * d) * 1000) / 1000);
+  for (const d of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    assert.equal(E.encounterChance(d).toFixed(3), (0.10 + 0.03 * d).toFixed(3));
+    assert.equal(E.retreatChance(d).toFixed(3), (0.65 - 0.05 * d).toFixed(3));
     const sum = Object.values(E.ENEMY_POOLS[d]).reduce((a, b) => a + b, 0);
     assert.equal(sum, 100, `危险度 ${d} 敌人权重合计 100`);
   }
@@ -245,36 +252,53 @@ test('旧存档 / 直接出发兼容：ensurePack 把仓库补给整体并入行
 /* ============================================================
    工作台合成与点位附加奖励
    ============================================================ */
-test('工作台合成：需工作台 / 图纸解锁 / 材料齐备 / 每种限一把；扣统一配方', () => {
+test('合成（V2.10 软限制）：无工作台简易合成 / 无图纸试制 / 两者叠加；每种限一把', () => {
   const { st } = memoryEngine();
   st.modules.bench = false;
-  assert.equal(E.craftStatus(st, 'ironClub').needBench, true);
-  assert.equal(E.craftWeapon('ironClub').ok, false);
-  assert.equal(st.weapons.length, 1);
+  st.scrap = 30;
+  st.craft = { weaponParts: 5, pipe: 3, wood: 8, oldCloth: 0 };
 
-  st.modules.bench = true;
-  st.scrap = 10;
-  st.craft = { weaponParts: 2, pipe: 2, wood: 2, oldCloth: 0 };
-  assert.equal(E.craftList(st).length, 7);
-
-  // 图纸武器未解锁
-  const locked = E.craftStatus(st, 'shotgun');
-  assert.equal(locked.locked, true);
-  assert.match(locked.reason, /图纸未解锁/);
-  assert.equal(E.craftWeapon('shotgun').ok, false);
-
-  // 无图纸简单武器可直接制作
-  const r = E.craftWeapon('ironClub');
-  assert.equal(r.ok, true);
+  // 无工作台：简易合成 = 原配方废铁 +3、木头 +1
+  const soft = E.craftStatus(st, 'ironClub');
+  assert.equal(soft.ok, true);
+  assert.equal(soft.simple, true);
+  assert.equal(soft.trial, false);
+  assert.deepEqual([soft.cost.scrap, soft.cost.wood], [6, 2], '无工作台：废铁 3+3、木头 1+1');
+  assert.equal(E.craftWeapon('ironClub').ok, true);
   assert.ok(st.weapons.includes('ironClub'));
-  assert.deepEqual(st.craft, { weaponParts: 1, pipe: 1, wood: 1, oldCloth: 0 });
-  assert.equal(st.scrap, 7);
+  assert.deepEqual(st.craft, { weaponParts: 4, pipe: 2, wood: 6, oldCloth: 0 });
+  assert.equal(st.scrap, 24);
   const again = E.craftStatus(st, 'ironClub');
   assert.equal(again.owned, true);
   assert.equal(again.reason, '已拥有');
 
+  // 工作台 + 无图纸：试制 = 原配方废铁 +2、木头 +1，产物相同但不解锁图纸
+  st.modules.bench = true;
+  st.scrap = 20;
+  st.craft = { weaponParts: 2, pipe: 2, wood: 3, oldCloth: 0 };
+  const trial = E.craftStatus(st, 'shotgun');
+  assert.equal(trial.ok, true);
+  assert.equal(trial.trial, true);
+  assert.equal(trial.simple, false);
+  assert.deepEqual([trial.cost.scrap, trial.cost.wood], [5, 2], '试制：废铁 3+2、木头 1+1');
+  assert.equal(E.hasBlueprint('shotgun'), false);
+  assert.equal(E.craftWeapon('shotgun').ok, true);
+  assert.equal(E.hasBlueprint('shotgun'), false, '试制不获得图纸');
+  assert.equal(st.scrap, 15);
+  assert.equal(st.craft.wood, 1);
+
+  // 无工作台 + 无图纸叠加：废铁 3+3+2=8、木头 1+1+1=3
+  st.modules.bench = false;
+  st.scrap = 20;
+  st.craft = { weaponParts: 2, pipe: 2, wood: 5, oldCloth: 0 };
+  const both = E.craftStatus(st, 'autoRifle');
+  assert.equal(both.ok, true);
+  assert.deepEqual([both.cost.scrap, both.cost.wood], [8, 3], '无工作台 + 无图纸：废铁 3+3+2、木头 1+1+1');
+  assert.equal(both.simple, true);
+  assert.equal(both.trial, true);
+
   // 材料不足
-  st.craft = { weaponParts: 0, pipe: 0, wood: 0, oldCloth: 0 };
+  st.scrap = 0;
   const lack = E.craftStatus(st, 'crudePistol');
   assert.equal(lack.missing, true);
   assert.match(lack.reason, /材料不足/);

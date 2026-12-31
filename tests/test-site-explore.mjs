@@ -35,15 +35,28 @@ function makeGame() {
 }
 
 function tapAct(game, act, pointId = null) {
-  let btn = game.uiState.buttons.find(b => b.act === act && !b.disabled && (pointId === null || b.pointId === pointId));
-  assert.ok(btn, `按钮 ${act}${pointId ? '/' + pointId : ''} 不存在或禁用`);
-  const r = game.adapt, cr = game.uiState.contentRect;
-  if (btn.layer === 'content') {
+  const find = () => game.uiState.buttons.find(b => b.act === act && !b.disabled && (pointId === null || b.pointId === pointId));
+  let btn = find();
+  assert.ok(btn, `按钮 ${act}${typeof pointId === 'string' ? '/' + pointId : ''} 不存在或禁用`);
+  const r = game.adapt;
+  const cr = game.uiState.contentRect;
+  const mr = game.uiState.modalRect;
+  if (btn.layer === 'content' && cr) {
     const origY = btn.y + game.uiState.scrollY;
     const delta = origY + btn.h / 2 - (cr.y + cr.h / 2);
     if (Math.abs(delta) > 4) {
       game.handleDrag(-delta * r.k);
-      btn = game.uiState.buttons.find(b => b.act === act && !b.disabled && (pointId === null || b.pointId === pointId));
+      btn = find();
+    }
+  } else if (btn.layer === 'modal' && mr) {
+    const max = game.uiState.modalScrollMax || 0;
+    if (max > 0 && (btn.y < mr.y || btn.y + btn.h > mr.y + mr.h)) {
+      const cur = game.uiState.modalScrollY || 0;
+      const want = Math.max(0, Math.min(max, cur + (btn.y + btn.h / 2) - (mr.y + mr.h / 2)));
+      if (Math.abs(want - cur) > 1) {
+        game.handleDrag(-(want - cur) * r.k);
+        btn = find();
+      }
     }
   }
   const hit = game.handleTap(r.ox + (btn.x + btn.w / 2) * r.k, game.safeArea.top + (btn.y + btn.h / 2) * r.k);
@@ -51,21 +64,22 @@ function tapAct(game, act, pointId = null) {
   return hit;
 }
 
-test('数据：14 地点 109 个探索点（B4 为 9 常规 + 1 黑市），常规点 = 5 + 危险度；30 剧情点 + 78 资源点 + 1 黑市唯一', () => {
+test('数据：23 地点 228 个探索点（V2.10：地表 109 + 深层 118 常规 + 1 黑市），常规点 = 5 + 危险度；48 剧情点 + 179 资源点 + 1 黑市唯一', () => {
   const { st } = memoryEngine();
-  assert.equal(E.LOCATIONS.length, 14);
-  assert.equal(E.totalSiteCount(), 109);
+  assert.equal(E.LOCATIONS.length, 23);
+  assert.equal(E.totalSiteCount(), 228);
   const all = E.allSitePoints();
-  assert.equal(all.length, 109);
-  assert.equal(new Set(all.map(p => p.id)).size, 109, '探索点 id 必须全局唯一');
-  assert.equal(all.filter(p => p.kind === 'story').length, 30);
-  assert.equal(all.filter(p => p.kind === 'resource').length, 78);
+  assert.equal(all.length, 228);
+  assert.equal(new Set(all.map(p => p.id)).size, 228, '探索点 id 必须全局唯一');
+  assert.equal(all.filter(p => p.kind === 'story').length, 48, '地表 30 + 深层 18');
+  assert.equal(all.filter(p => p.kind === 'resource').length, 179, '地表 78 + 深层 101');
   assert.equal(all.filter(p => p.kind === 'merchant').length, 1, '仅 B4 有 1 个黑市商人点');
   for (const loc of E.LOCATIONS) {
     const special = loc.id === 'gang' ? 1 : 0;
     assert.equal(E.locRegularTotal(loc), 5 + loc.danger, `${loc.name} 常规点数不符 5+危险度`);
     assert.equal(E.locSiteTotal(loc), 5 + loc.danger + special, `${loc.name} 总点数不符`);
-    assert.equal(EXTRA_POINTS[loc.id].length, 5 + loc.danger - loc.events.length);
+    if (EXTRA_POINTS[loc.id]) assert.equal(EXTRA_POINTS[loc.id].length, 5 + loc.danger - loc.events.length);
+    else assert.ok(loc.danger >= 6, loc.id + ' 深层地点改用 V2.10 深层点位表');
     assert.equal(E.hasMerchantPoint(loc), loc.id === 'gang');
     for (const p of E.sitePointsOf(loc)) {
       assert.ok(p.name && p.icon && p.typeLabel, `${p.id} 缺少展示字段`);
@@ -180,7 +194,7 @@ test('剧情点「离开」选项：不标记探明、不返还 AP 与首点资�
   assert.equal(st.ap, 2, 'AP 不返还');
 });
 
-test('地点全清后地图显示全部探明并禁止出发；统计按 109 点位', () => {
+test('地点全清后仍可进入（V2.10 软限制：无新点、无奖励），统计按 228 点位', () => {
   const { st } = memoryEngine();
   const loc = E.locationById('park');
   for (const p of E.sitePointsOf(loc)) st.visited[p.id] = true;
@@ -188,8 +202,8 @@ test('地点全清后地图显示全部探明并禁止出发；统计按 109 点
   assert.equal(E.locSiteComplete(loc), true);
   assert.equal(E.totalSiteSeenCount(), 6);
   E.doExplore('park');
-  assert.equal(st.ui.stage.type, 'camp', '全清地点不可出发');
-  assert.equal(st.ap, 3);
+  assert.equal(st.ui.stage.type, 'site', '全清地点仍可进入（只提示无新点）');
+  assert.equal(st.ap, 2, '进入仍扣 1 行动点');
 });
 
 test('旧存档兼容：已见事件计入剧情点，缺失新字段补默认，非法 site 退回营地', () => {

@@ -14,7 +14,7 @@ export function effectiveMaxAp(st) {
 }
 
 export function isWatchAllowed(st) {
-  return Boolean(st && st.day < engine.MAX_DAY);
+  return Boolean(st && !engine.V10.isFinalDay(st));
 }
 
 export function canRevive(st, iaa) {
@@ -76,7 +76,7 @@ export function reviveFromAd(iaa, source) {
 
   if (from === 'raid') {
     // 夜袭来源：本次夜袭无战利品结束，不重掷；第 7 夜则直接进入信号结局
-    if (st.day >= engine.MAX_DAY) {
+    if (engine.V10.isFinalDay(st)) {
       engine.finishGame('signal');
       return true;
     }
@@ -111,9 +111,9 @@ export function finalizePendingDeath() {
 }
 
 /** 新局开局：消耗上一局结算领取的启程补给（恢复旧存档不消耗） */
-export function startNewRun(iaa, originId) {
+export function startNewRun(iaa, originId, opts) {
   const pending = iaa ? iaa.consumePendingSupply() : { food: 0, water: 0 };
-  const st = engine.startRun(originId);
+  const st = engine.startRun(originId, opts);
   if (pending.food || pending.water) {
     engine.applyEffects({ food: pending.food, water: pending.water });
     const parts = [];

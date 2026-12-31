@@ -86,6 +86,8 @@ globalThis.AshenAdHost = {
 > **V2.2 / V2.3 联动（2026-12-31）**：`tools/sync-engine.mjs` 在 IAA / SITE 补丁之后新增 `applyV22Patches()`，固化 `initExpeditionEngine`（随机遭遇、武器合成、行囊）与 `initMerchantEngine`（黑市交易）注入点与引擎补丁，重同步不丢；新增的出发准备 / 工作台合成 / 二级战斗 / 黑市交易 4 个界面**不新增广告位、不出现广告入口**（黑市仅瓶盖交易）。随机遭遇导致的死亡仍走原 `finishGame` 挂起链路，`revive` 复活可正常接续；`energy` 应急配给的 +1 AP 可继续用于出发或深入。战斗、合成、黑市均不读取 `AshenIAA` 状态，广告未接入不影响这些玩法闭环。
 >
 > **V2.5 / V2.6 联动（2026-12-31）**：`tools/sync-engine.mjs` 在 V2.2/V2.3 之后新增 `applyV25Patches()`（9 处：`createState` 四维 / `maxHp = 出身 HP + 体质` / `oldCloth` 容器、`loadGame` 存档迁移、`applyEffects` 容器与上限、`advanceMorning` 每晨 +1 属性点、`pack.armorId` 与 `combat` 归一化），重同步不丢；新增的属性弹窗（`modal='attr'`）、出发护甲段、工作台护甲缝制段与战斗意图卡**不新增广告位、不出现广告入口**，广告奖励（应急配给 +1 AP / 复活 / 结算补给）不发放属性点、护甲或旧布。夜袭与随机遭遇死亡沿用原链路：战斗中生命归零先清空 `state.combat` 再走 `finishGame` 挂起，`revive` 只回 40% 生命与饱食 / 水分保底，不改四维、护甲、旧布与已用属性点——遭遇死亡复活回到白昼营地（至少保留 1 AP），夜袭死亡以无战利品撑到天亮（第 7 夜直接进入信号结局）；`normalizeSavedCombat` 不读取 `AshenIAA` 状态，广告未接入时 V2.5/V2.6 全部玩法（属性分配、护甲缝制、18 级遭遇、意图回合制）仍可完整通关。
+>
+> **V2.7–V2.10 联动（2026-12-31）**：`tools/sync-engine.mjs` 在 `applyV25Patches()` 之后新增 `applyV210Patches()`（`createState` 写深度 / 协议 / `higherAck` / `originRecords` / `windowState`、`startNewRun(origin, {depth, protocols})` 透传整备屏结果、`loadGame` 迁移、`startRun` 起手按深度定日与出身物资/协议叠加、最终日 `signal` 结算写档案）；`engine-iaa.js` 的 `isWatchAllowed` 与 `reviveFromAd` 均改判 `V10.isFinalDay(st)`——最终夜（第 7 / 14 / 21 / 30 日）不可守夜、不可用复活跳过，其余夜与遭遇死亡仍按 V2.5 链路挂起 / 复活。新增的整备屏、档案室（`modal='archive'`）、隐藏图页签与 `screen:prep` 均**不新增广告位、不出现广告入口**；广告奖励（应急配给 +1 AP / 复活 / 结算补给）不发放档案值、深度解锁、协议或隐藏图进度。`V10` 状态不读取 `AshenIAA`，广告未接入时 V2.10 全部玩法（深度、7 出身、协议、软限制、隐藏图）仍可完整通关并写入档案。
 
 ## 5. 合规底线与未决项
 

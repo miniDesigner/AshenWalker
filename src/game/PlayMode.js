@@ -6,10 +6,14 @@
 import * as engine from './engine.js';
 import { canRevive, canEnergyAd, grantEnergyAd, reviveFromAd, startNewRun, finalizePendingDeath, IAA_TEXT } from './engine-iaa.js';
 import { AshenIAA } from '../ads/AshenIAA.js';
-import { draw, hitTestButtons, VW } from '../ui/GameCanvasUI.js';
+import { draw, drawPrep, hitTestButtons, VW } from '../ui/GameCanvasUI.js';
 import { readLastOrigin } from '../ui/RuntimeState.js';
+import * as V10 from './v10-engine.js';
 
-const ORIGIN_MAP = { scavenger: 'scav', scav: 'scav', deserter: 'deserter', doctor: 'medic', medic: 'medic' };
+const ORIGIN_MAP = {
+  scavenger: 'scav', scav: 'scav', deserter: 'deserter', doctor: 'medic', medic: 'medic',
+  waterworker: 'waterworker', rustrunner: 'rustrunner', surveyor: 'surveyor', nightwalker: 'nightwalker'
+};
 /* V2.2 PATCH BEGIN · 行囊道具中文名 */
 const ITEM_LABEL = { food: '口粮', water: '净水', med: '急救包', bandage: '绷带' };
 /* V2.2 PATCH END */
@@ -21,7 +25,10 @@ export function initPlayMode(game) {
     toastText: '', toastUntil: 0, buttons: [],
     adLoading: false, deathSource: '', pendingDeathSource: '',
     lastOrigin: readLastOrigin(),
-    iaaState: { supplyClaimed: false, canSupply: false, mock: false, lastError: '', bannerHeight: 0 }
+    iaaState: { supplyClaimed: false, canSupply: false, mock: false, lastError: '', bannerHeight: 0 },
+    /* V2.10：整备屏 / 地图页签 / 高威胁确认 / 隐藏图 */
+    prep: null, prepScrollY: 0, prepScrollMax: 0, prepRect: null,
+    mapTab: 'main', higherAsk: ''
   };
   game.uiState = uiState;
   game.play = false;
@@ -98,6 +105,42 @@ function _rememberOrigin(game, originKey) {
   return ORIGIN_MAP[key];
 }
 
+/** V2.10：进入开局整备屏（深度 / 出身 / 协议），确认后才真正开局 */
+export function enterPrep(game, originKey = null) {
+  const ui = game.uiState;
+  const arch = V10.loadArchive();
+  const unlockedO = V10.unlockedOrigins(arch);
+  const unlockedD = V10.unlockedDepths(arch);
+  let origin = originKey || game.state.selectedOrigin || ui.lastOrigin || 'scavenger';
+  origin = ORIGIN_MAP[origin] || (V10.ORIGINS_EXTRA[origin] ? origin : 'scav');
+  if (!unlockedO.includes(origin)) origin = 'scav';
+  const depth = unlockedD.length ? Math.max.apply(null, unlockedD) : 1;
+  const prev = ui.prep;
+  ui.prep = {
+    origin,
+    depth,
+    protocols: prev && Array.isArray(prev.protocols) ? prev.protocols.slice() : []
+  };
+  ui.prepScrollY = 0;
+  ui.prepScrollMax = 0;
+  ui.modal = null;
+  ui.outcome = null;
+  ui.depart = null;
+  ui.merchantConfirm = null;
+  ui.scrollY = 0;
+  ui.modalScrollY = 0;
+  ui.combatScrollY = 0;
+  ui.mapTab = 'main';
+  ui.higherAsk = '';
+  ui.mapSelected = '';
+  game.play = true;
+  game.engineState = engine.getState();
+  game.stopBootLoop();
+  game.iaa.syncBanner(null);
+  game.render();
+  return true;
+}
+
 export function enterPlay(game, originKey = null) {
   const fromKey = originKey || game.state.selectedOrigin || game.uiState.lastOrigin;
   const originId = originKey
@@ -143,6 +186,22 @@ export function renderPlay(game) {
   const a = game.adapt;
   const ui = game.uiState;
   const st = engine.getState();
+  const top = game.contentTop !== undefined ? game.contentTop : game.safeArea.top;
+  const capsuleBox = game.capsuleBox ? {
+    left: (game.capsuleBox.left - a.ox) / a.k,
+    right: (game.capsuleBox.right - a.ox) / a.k,
+    top: (game.capsuleBox.top - top) / a.k,
+    bottom: (game.capsuleBox.bottom - top) / a.k
+  } : null;
+  /* V2.10：开局整备屏（尚未进入本局） */
+  if (ui.prep) {
+    ctx.save();
+    ctx.translate(a.ox, top);
+    ctx.scale(a.k, a.k);
+    drawPrep(ctx, { w: VW, h: a.innerH / a.k }, ui.prep, ui, capsuleBox);
+    ctx.restore();
+    return { mode: 'play', scene: 'prep', day: 0 };
+  }
   if (ui._lastModal !== ui.modal) { ui._lastModal = ui.modal; ui.modalScrollY = 0; }
   /* V2.2 / V2.3 PATCH BEGIN · 进入黑市舞台时重置面板滚动与确认浮层 */
   const stageKey = st && st.ui && st.ui.stage ? `${st.ui.stage.type}:${st.ui.stage.locId || ''}` : '';
@@ -156,14 +215,6 @@ export function renderPlay(game) {
   ui.iaa = game.iaa;
   ui.iaaState.mock = game.iaa.mock;
   ui.iaaState.canSupply = true;
-  const top = game.contentTop !== undefined ? game.contentTop : game.safeArea.top;
-  // 把屏幕胶囊避让盒换算到玩法画布局部坐标；仅重叠的 HUD / 弹窗控件使用
-  const capsuleBox = game.capsuleBox ? {
-    left: (game.capsuleBox.left - a.ox) / a.k,
-    right: (game.capsuleBox.right - a.ox) / a.k,
-    top: (game.capsuleBox.top - top) / a.k,
-    bottom: (game.capsuleBox.bottom - top) / a.k
-  } : null;
   ctx.save();
   ctx.translate(a.ox, top);
   ctx.scale(a.k, a.k);
@@ -204,6 +255,15 @@ export function handlePlayTap(game, clientX, clientY) {
 export function handlePlayDrag(game, dy) {
   const ui = game.uiState;
   if (ui.adLoading || game.iaa.busy) return false;
+  /* V2.10：整备屏滚动 */
+  if (ui.prep) {
+    const max = ui.prepScrollMax || 0;
+    if (!max) return false;
+    const before = ui.prepScrollY || 0;
+    ui.prepScrollY = Math.max(0, Math.min(max, before - dy / game.adapt.k));
+    if (ui.prepScrollY !== before) { game.render(); return true; }
+    return false;
+  }
   /* V2.2 / V2.3 PATCH BEGIN · 战斗弹窗与黑市面板滚动 */
   const st = game.engineState || engine.getState();
   if (st && st.combat) {
@@ -290,8 +350,7 @@ async function _handleReplay(game) {
     ui.adLoading = false;
   }
   await game.iaa.hideAllBanners();
-  startNewRun(game.iaa, ORIGIN_MAP[last] || 'scav');
-  _rememberOrigin(game, last);
+  /* V2.10：再来一局先回整备屏（可改深度 / 出身 / 协议） */
   ui.modal = null;
   ui.outcome = null;
   ui.scrollY = 0;
@@ -302,12 +361,92 @@ async function _handleReplay(game) {
   ui.combatScrollY = 0;
   ui.modalScrollY = 0;
   ui.iaaState.supplyClaimed = false;
-  game.render();
+  enterPrep(game, ORIGIN_MAP[last] || 'scav');
 }
+
+function _layerGroupOf(loc) {
+  const code = (loc && loc.code) || '';
+  if (/^E/.test(code)) return { id: 'well' };
+  if (/^F/.test(code)) return { id: 'corridor' };
+  if (/^G/.test(code)) return { id: 'longnight' };
+  return { id: 'surface' };
+}
+function _isHighThreatLoc(loc) { return _layerGroupOf(loc).id !== 'surface'; }
 
 function dispatchAction(game, btn) {
   const ui = game.uiState;
   const act = btn.act;
+  /* V2.10 PATCH BEGIN · 整备屏动作 */
+  if (ui.prep) {
+    const prep = ui.prep;
+    if (act === 'prepDepth') {
+      const arch = V10.loadArchive();
+      if (btn.depth === prep.depth) { game.render(); return; }
+      if (!V10.depthUnlocked(btn.depth, arch)) {
+        const prevD = V10.DEPTHS[btn.depth - 1];
+        showToast(game, `尚未解锁：需完成 ${prevD ? prevD.key + ' ' + prevD.name + ' 最终日成功' : '前序深度'}`);
+        return;
+      }
+      prep.depth = btn.depth;
+      game.render();
+      return;
+    }
+    if (act === 'prepOrigin') {
+      const arch = V10.loadArchive();
+      if (!V10.originUnlocked(btn.originId, arch)) {
+        showToast(game, `尚未解锁：${V10.originUnlockText(btn.originId)}`);
+        return;
+      }
+      prep.origin = btn.originId;
+      game.render();
+      return;
+    }
+    if (act === 'prepProtocol') {
+      const av = V10.archiveView();
+      const item = av.protocols.find(p => p.id === btn.pid);
+      if (!item) return;
+      if (!item.unlocked) { showToast(game, `尚未解锁：${item.unlockText}`); return; }
+      const idx = prep.protocols.indexOf(btn.pid);
+      if (idx >= 0) prep.protocols.splice(idx, 1);
+      else if (prep.protocols.length >= av.slots) { showToast(game, `整备位已满（R 级当前 ${av.slots} 位）`); return; }
+      else prep.protocols.push(btn.pid);
+      game.render();
+      return;
+    }
+    if (act === 'prepBack') {
+      ui.prep = null;
+      game.play = false;
+      game.state.scene = 'origin';
+      game.state.briefingSeen = false;
+      game.state.overlay = null;
+      if (game.iaa) game.iaa.syncBanner('origin');
+      game.render();
+      return;
+    }
+    if (act === 'prepStart') {
+      const p = prep;
+      const st = startNewRun(game.iaa, p.origin, { depth: p.depth, protocols: p.protocols.slice() });
+      if (!st) { showToast(game, '无法开始流放。'); return; }
+      _rememberOrigin(game, p.origin);
+      ui.prep = null;
+      ui.modal = null;
+      ui.outcome = null;
+      ui.depart = null;
+      ui.merchantConfirm = null;
+      ui.scrollY = 0;
+      ui.modalScrollY = 0;
+      ui.combatScrollY = 0;
+      ui.mapTab = 'main';
+      ui.higherAsk = '';
+      ui.mapSelected = '';
+      ui.iaaState.supplyClaimed = false;
+      game.engineState = st;
+      game.render();
+      return;
+    }
+    return;
+  }
+  /* V2.10 PATCH END */
   if (act === 'closeModal') {
     if (ui.modal !== 'end' && ui.modal !== 'revive') ui.modal = null;
     game.render();
@@ -358,12 +497,51 @@ function dispatchAction(game, btn) {
     });
     return;
   }
-  if (act === 'map') { ui.modal = 'map'; ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id; game.render(); return; }
+  if (act === 'archive') { ui.modal = 'archive'; ui.modalScrollY = 0; game.render(); return; }
+  if (act === 'map') {
+    ui.modal = 'map'; ui.mapTab = 'main'; ui.higherAsk = '';
+    ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id;
+    ui.modalScrollY = 0;
+    game.render();
+    return;
+  }
   if (act === 'log') { ui.modal = 'log'; game.render(); return; }
   if (act === 'help') { ui.modal = 'help'; game.render(); return; }
-  if (act === 'mapSelect') { ui.mapSelected = btn.locId; game.render(); return; }
+  if (act === 'mapTab') { ui.mapTab = btn.tab === 'hidden' ? 'hidden' : 'main'; ui.higherAsk = ''; ui.modalScrollY = 0; game.render(); return; }
+  if (act === 'mapSelect') { ui.mapSelected = btn.locId; ui.higherAsk = ''; game.render(); return; }
+  if (act === 'higherBack') { ui.higherAsk = ''; game.render(); return; }
+  if (act === 'higherGo') {
+    const locId = btn.locId || ui.mapSelected;
+    const loc = (engine.LOCATIONS || []).find(l => l.id === locId);
+    const grp = loc ? _layerGroupOf(loc) : null;
+    ui.higherAsk = '';
+    if (loc && grp) {
+      const st = engine.getState();
+      if (!st.higherAck) st.higherAck = {};
+      st.higherAck[grp.id] = true;
+      engine.saveGame();
+    }
+    ui.modal = 'depart';
+    ui.depart = engine.recommendedSelection(engine.getState(), locId);
+    ui.modalScrollY = 0;
+    game.render();
+    return;
+  }
   if (act === 'mapGo') {
     /* V2.2 PATCH BEGIN · 地图「前往」先打开出发准备，确认后才扣行动点 */
+    /* V2.10：深层高威胁地点先弹确认卡（每层每局一次） */
+    const _stMap = engine.getState();
+    const _locGo = (engine.LOCATIONS || []).find(l => l.id === btn.locId);
+    if (_locGo && _isHighThreatLoc(_locGo)) {
+      const _grp = _layerGroupOf(_locGo);
+      if (_grp && !(_stMap.higherAck && _stMap.higherAck[_grp.id])) {
+        ui.higherAsk = _locGo.id;
+        ui.mapSelected = _locGo.id;
+        ui.modalScrollY = 0;
+        game.render();
+        return;
+      }
+    }
     ui.modal = 'depart';
     ui.depart = engine.recommendedSelection(engine.getState(), btn.locId);
     ui.modalScrollY = 0;
@@ -371,6 +549,55 @@ function dispatchAction(game, btn) {
     return;
     /* V2.2 PATCH END */
   }
+  /* V2.10 PATCH BEGIN · 隐藏地图动作 */
+  if (act === 'hiddenEnter') {
+    const r = V10.enterHidden(btn.mapId);
+    if (!r.ok) { showToast(game, r.reason || '无法进入隐藏地图。'); return; }
+    ui.modal = null;
+    ui.scrollY = 0;
+    ui.modalScrollY = 0;
+    game.engineState = engine.getState();
+    game.render();
+    return;
+  }
+  if (act === 'hiddenPoint') {
+    const r = V10.chooseHiddenPoint(btn.mapId, btn.index);
+    if (!r.ok) { showToast(game, r.reason || '无法探索该点。'); return; }
+    ui.modal = null;
+    ui.scrollY = 0;
+    game.render();
+    return;
+  }
+  if (act === 'hiddenGuard') {
+    const r = V10.hiddenGuard(btn.mapId);
+    if (!r.ok) { showToast(game, r.reason || '无法开始战斗。'); return; }
+    ui.combatScrollY = 0;
+    game.engineState = engine.getState();
+    game.render();
+    return;
+  }
+  if (act === 'hiddenChest') {
+    const r = V10.claimHiddenChest(btn.mapId);
+    if (!r.ok) { showToast(game, r.reason || '无法打开宝箱。'); return; }
+    showToast(game, r.cleared ? '宝箱已打开，隐藏地图本局已完整清空。' : '宝箱已打开。');
+    game.render();
+    return;
+  }
+  if (act === 'hiddenExclusive') {
+    const r = V10.claimHiddenExclusive(btn.mapId);
+    if (!r.ok) { showToast(game, r.reason || '无法领取专属选项。'); return; }
+    showToast(game, '专属选项已领取。');
+    game.render();
+    return;
+  }
+  if (act === 'hiddenLeave') {
+    V10.leaveHidden();
+    ui.scrollY = 0;
+    game.engineState = engine.getState();
+    game.render();
+    return;
+  }
+  /* V2.10 PATCH END */
   /* SITE PATCH BEGIN */
   if (act === 'sitePoint') {
     engine.chooseSitePoint(btn.pointId);
@@ -470,6 +697,15 @@ function dispatchAction(game, btn) {
   if (act === 'combatHealMed' || act === 'combatHealBandage') {
     const r = engine.combatHeal(act === 'combatHealMed' ? 'med' : 'bandage');
     if (!r.ok && r.reason) { showToast(game, r.reason); return; }
+    if (engine.getState().combat) ui.combatScrollY = 0;
+    game.render();
+    return;
+  }
+  /* V2.10：应急止血（每场 1 次 +4 HP，敌方立即行动） */
+  if (act === 'combatStopBleed') {
+    if (typeof engine.combatStopBleed !== 'function') { showToast(game, '当前版本不支持应急止血。'); return; }
+    const r = engine.combatStopBleed();
+    if (!r || !r.ok) { showToast(game, (r && r.reason) || '无法使用应急止血。'); return; }
     if (engine.getState().combat) ui.combatScrollY = 0;
     game.render();
     return;

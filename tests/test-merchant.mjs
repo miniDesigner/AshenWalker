@@ -65,7 +65,7 @@ function enterMerchant(st, extra = {}) {
 /* ============================================================
    点位与数据
    ============================================================ */
-test('B4 黑市点位：第 10 个特殊点、可重复进入、109 进度；全清后黑市仍开放', (t) => {
+test('B4 黑市点位：第 10 个特殊点、可重复进入、228 进度；全清后黑市仍开放', (t) => {
   const { st } = memoryEngine();
   fixRandom(t, 0);
   const gang = E.locationById('gang');
@@ -79,7 +79,7 @@ test('B4 黑市点位：第 10 个特殊点、可重复进入、109 进度；全
   assert.equal(pts[9].icon, '市');
   assert.equal(pts[9].repeatable, true);
   assert.equal(E.locRegularTotal(gang), 9);
-  assert.equal(E.totalSiteCount(), 109);
+  assert.equal(E.totalSiteCount(), 228);
 
   // 全部探明（含黑市）后 locSiteComplete 为真，但 B4 仍可进入
   for (const p of pts) st.visited[p.id] = true;
@@ -87,7 +87,7 @@ test('B4 黑市点位：第 10 个特殊点、可重复进入、109 进度；全
   assert.equal(E.locCanEnter(gang), true, 'B4 全清后黑市仍开放');
   const park = E.locationById('park');
   for (const p of E.sitePointsOf(park)) st.visited[p.id] = true;
-  assert.equal(E.locCanEnter(park), false, '普通地点全清后不可进入');
+  assert.equal(E.locCanEnter(park), true, 'V2.10：普通地点全清后仍可进入（无新点、无奖励）');
   const opts = E.siteResultOptions({ siteLocId: 'gang' });
   assert.match(opts.primaryLabel, /黑市仍开放/);
 
@@ -253,12 +253,17 @@ test('武器买入：图纸锁、已拥有、瓶盖不足；本局限一把且�
   assert.match(pipeStatus.reason, /不出售/);
   assert.equal(E.buyWeapon('rustyPipe').ok, false);
 
-  // 图纸武器未解锁
+  // V2.10：无图纸可溢价买成品（×1.5 取整到 5 瓶盖），不解锁图纸
   const sniper = E.weaponBuyStatus(st, 'sniper');
-  assert.equal(sniper.locked, true);
-  assert.equal(sniper.canBuy, false);
-  assert.equal(sniper.reason, '锁 · 需图纸');
-  assert.equal(E.buyWeapon('sniper').ok, false);
+  assert.equal(sniper.markup, true);
+  assert.equal(sniper.price, 180, '118 × 1.5 = 177 → 取整 5 瓶盖 = 180');
+  assert.equal(sniper.canBuy, true);
+  assert.equal(sniper.reason, '');
+  st.caps = 100;
+  const poorMarkup = E.weaponBuyStatus(st, 'sniper');
+  assert.equal(poorMarkup.canBuy, false);
+  assert.match(poorMarkup.reason, /瓶盖不足/);
+  st.caps = 500;
 
   // 无图纸武器可直接买
   assert.equal(E.buyWeapon('ironClub').ok, true);
@@ -303,8 +308,9 @@ test('武器买入：图纸锁、已拥有、瓶盖不足；本局限一把且�
     const m = E.WEAPONS[id];
     const bpOk = !m.blueprint || E.hasBlueprint(m.blueprint);
     const bs = E.weaponBuyStatus(s2, id);
-    assert.equal(bs.price, buy, `${id} 买入价`);
-    if (!bpOk) assert.equal(bs.locked, true);
+    const expectPrice = bpOk ? buy : Math.ceil((buy * 1.5) / 5) * 5;
+    assert.equal(bs.price, expectPrice, `${id} 买入价（无图纸溢价）`);
+    if (!bpOk) assert.equal(bs.markup, true, `${id} 应为无图纸溢价`);
     // 卖出状态（先拥有）
     s2.weapons.push(id);
     const ss = E.weaponSellStatus(s2, id);
@@ -402,8 +408,9 @@ test('UI：B4 全清后地图显示「全部探明 · 黑市仍开放」仍可�
   assert.ok(game.uiState.buttons.some(b => b.act === 'closeMerchant'));
   assert.ok(game.uiState.buttons.some(b => b.act === 'merchantBuyItem' && b.key === 'bandage'));
   assert.ok(game.uiState.buttons.some(b => b.act === 'merchantBuyWeapon' && b.weaponId === 'crudePistol'));
-  // 未解锁图纸武器按钮不出现（禁用不登记）
-  assert.ok(!game.uiState.buttons.some(b => b.act === 'merchantBuyWeapon' && b.weaponId === 'sniper' && !b.disabled));
+  // V2.10：无图纸武器显示为溢价可买（不再锁定）
+  const sniperBtn = game.uiState.buttons.find(b => b.act === 'merchantBuyWeapon' && b.weaponId === 'sniper');
+  assert.ok(sniperBtn || game.uiState.buttons.some(b => b.act === 'merchantBuyWeapon' && b.weaponId === 'sniper'), '无图纸武器以溢价按钮出现');
 
   // 买入绷带
   tapAct(game, 'merchantBuyItem', b => b.key === 'bandage');

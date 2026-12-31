@@ -10,6 +10,10 @@ import * as SITE from './site-engine.js';
 import * as EXP from './expedition-engine.js';
 import * as MER from './merchant-engine.js';
 /* V2.2 PATCH END */
+/* V2.10 PATCH BEGIN · 档案 / 深度 / 隐藏图 / 新出身规则层 */
+import * as V10 from './v10-engine.js';
+export { V10 };
+/* V2.10 PATCH END */
 const memoryStore = new Map();
 export const ENGINE_HOOKS = {
   storage: {
@@ -105,16 +109,12 @@ const ORIGINS = {
   }
 };
 const ORIGIN_ORDER = ['scav', 'deserter', 'medic'];
+/* V2.10 PATCH BEGIN · 新四出身（D1–D4 最终日解锁） */
+Object.assign(ORIGINS, V10.ORIGINS_EXTRA);
+for (const _id of V10.ORIGIN_ORDER_V10) if (!ORIGIN_ORDER.includes(_id)) ORIGIN_ORDER.push(_id);
+/* V2.10 PATCH END */
 
-const NIGHT_ENEMIES = [
-  { tag: 'beast', name: '夜行豺犬', power: 15, loot: { food: 1, caps: 4 }, line: '三只瘦得脱形的豺犬绕着营地打转。它们不叫，只用鼻子嗅着火堆后面的味道。' },
-  { tag: 'beast', name: '拾荒犬群', power: 20, loot: { parts: 1, caps: 6 }, line: '趁夜来的是更大的犬群。最前面那只的左耳缺了一块，像一枚旧硬币。' },
-  { tag: 'human', name: '流窜掠夺者', power: 27, loot: { ammo: 1, caps: 8 }, line: '两块铁皮之后亮起一点烟头似的红光。有人压着嗓子说：把吃的和瓶子都扔出来。' },
-  { tag: 'human', name: '掠夺者斥候', power: 34, loot: { caps: 12, parts: 1 }, line: '他先割断了营地外的一段铁丝，然后才来敲墙。铁管敲在铁皮上的声音，一下一下，很有耐心。' },
-  { tag: 'human', name: '铁锈帮打手', power: 41, loot: { caps: 14, parts: 1, ammo: 1 }, line: '来的是铁锈帮的人。他们把摩托车停在上风口，熄了火，像一群准备拆房子的野狗。' },
-  { tag: 'human', name: '掠夺者小队', power: 49, loot: { caps: 18, parts: 1, ammo: 2 }, line: '最少有三个人。东西两侧都有脚步声，有人踩得铁皮吱呀作响，故意让你听见。' },
-  { tag: 'final', name: '长夜兽潮', power: 61, loot: { caps: 25, parts: 2, med: 1 }, line: '第七夜，所有声音一起来了。犬群、掠夺者、更远处看不清的东西——它们像是约好了，要在天亮前把这座小堡垒从灰峡上抹掉。' }
-];
+const NIGHT_ENEMIES = V10.NIGHT_RAIDS;
 
 /* ---------- event helpers ---------- */
 const OPT = (text, hint, outcomes, extra = {}) => ({ text, hint, outcomes, ...extra });
@@ -646,6 +646,9 @@ const LOCATIONS_B = [
 ];
 
 const LOCATIONS = [...LOCATIONS_A, ...LOCATIONS_B];
+/* V2.10 PATCH BEGIN · 深层 9 地点并入地点表（E/F/G 三层） */
+for (const _l of V10.DEEP_LOCATIONS) if (!LOCATIONS.some(x => x.id === _l.id)) LOCATIONS.push(_l);
+/* V2.10 PATCH END */
 
 
 /* ============================================================
@@ -721,7 +724,7 @@ function addLogTo(st, text, kind = 'sys') {
 function addLog(text, kind = 'sys') { if (state) addLogTo(state, text, kind); }
 
 /* ---------- state creation & persistence ---------- */
-function createState(originId) {
+function createState(originId, opts) {
   const o = ORIGINS[originId] || ORIGINS.scav;
   /* V2.5 PATCH BEGIN · 出身初始四维（体质决定生命上限） */
   const baseAttrs = defaultAttrs(o.id);
@@ -765,8 +768,11 @@ function createState(originId) {
     ui: { stage: { type: 'camp' } }
   };
   addLogTo(st, `ROVER-7 重启完成。欢迎来到灰峡，${o.name}。`, 'sys');
-  addLogTo(st, '目标：撑过第 7 夜，让中继塔发出信号。白天探索，入夜后建造。', 'you');
+  addLogTo(st, '目标：撑过最终夜，让中继塔发出信号。白天探索，入夜后建造。', 'you');
   addLogTo(st, '提示：点击按钮，或输入 1–9 选择；在下方输入 status、eat、help 等指令。', 'sys');
+  /* V2.10 PATCH BEGIN · 深度 / 协议 / 隐藏图局内状态 */
+  V10.initRunState(st, opts);
+  /* V2.10 PATCH END */
   return st;
 }
 
@@ -785,14 +791,18 @@ function loadGame() {
     const raw = ENGINE_HOOKS.storage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw);
-    if (!s || s.version !== 1 || !ORIGINS[s.origin] || !Number.isFinite(s.day) || s.day < 1 || s.day > MAX_DAY) return null;
+    if (!s || s.version !== 1 || !ORIGINS[s.origin] || !Number.isFinite(s.day) || s.day < 1 || s.day > 30) return null;
     if (s.over) return null;
 
     s.phase = ['day', 'dusk', 'night'].includes(s.phase) ? s.phase : 'day';
     if (!s.ui || typeof s.ui !== 'object') s.ui = {};
     let stage = s.ui.stage && typeof s.ui.stage === 'object' ? s.ui.stage : { type: 'camp' };
     /* SITE PATCH BEGIN · 接受 site 阶段并校验地点 */
-    if (!['camp', 'dusk', 'site', 'event', 'result', 'raid', 'merchant'].includes(stage.type)) stage = { type: 'camp' };
+    if (!['camp', 'dusk', 'site', 'event', 'result', 'raid', 'merchant', 'hidden'].includes(stage.type)) stage = { type: 'camp' };
+    /* V2.10 PATCH BEGIN · 隐藏图阶段校验 */
+    if (stage.type === 'hidden' && (!stage.mapId || !V10.HIDDEN_MAPS[stage.mapId] || s.phase !== 'day')) stage = { type: 'camp' };
+    if (stage.type === 'hidden') stage.firstFree = Boolean(stage.firstFree);
+    /* V2.10 PATCH END */
     if (stage.type === 'site' && (!LOCATIONS.some(l => l.id === stage.locId) || s.phase !== 'day')) stage = { type: 'camp' };
     if (stage.type === 'site') stage.firstFree = Boolean(stage.firstFree);
     /* V2.3 PATCH BEGIN · 黑市交易阶段（仅 B4 帮派营地、白昼） */
@@ -809,7 +819,7 @@ function loadGame() {
     } else if (s.phase === 'day') {
       /* SITE PATCH BEGIN */
       /* V2.3 PATCH BEGIN · 白昼允许 merchant 阶段 */
-      if (!['camp', 'site', 'event', 'result', 'merchant'].includes(stage.type)) stage = { type: 'camp' };
+      if (!['camp', 'site', 'event', 'result', 'merchant', 'hidden'].includes(stage.type)) stage = { type: 'camp' };
       /* V2.3 PATCH END */
       /* SITE PATCH END */
     } else if (!['camp', 'result', 'raid'].includes(stage.type)) {
@@ -844,6 +854,9 @@ function loadGame() {
     s.armors = Array.isArray(s.armors) ? Array.from(new Set(s.armors.filter(id => ARMORS[id]))) : [];
     s.maxHp = Math.max(100, ((ORIGINS[s.origin] && ORIGINS[s.origin].hp) || 100) + s.attrs.con);
     /* V2.5 PATCH END */
+    /* V2.10 PATCH BEGIN · 旧档迁移：depth / finalDay / protocols / hiddenRun / hiddenFlags */
+    V10.migrateState(s);
+    /* V2.10 PATCH END */
     s.modules = Object.assign({ bench: false, collector: false, tower: false }, s.modules || {});
     s.visited = s.visited && typeof s.visited === 'object' ? s.visited : {};
     s.flags = Object.assign({ lastRandom: '', lastMapLoc: '' }, s.flags || {});
@@ -858,7 +871,7 @@ function loadGame() {
     const ad = s.ads && typeof s.ads === 'object' ? s.ads : {};
     s.ads = {
       revivesUsed: Math.floor(clamp(Number(ad.revivesUsed) || 0, 0, 1)),
-      energyDay: Math.floor(clamp(Number(ad.energyDay) || 0, 0, MAX_DAY)),
+      energyDay: Math.floor(clamp(Number(ad.energyDay) || 0, 0, 30)),
       energyRuns: Math.floor(clamp(Number(ad.energyRuns) || 0, 0, 3))
     };
     /* IAA PATCH END */
@@ -902,7 +915,7 @@ function loadGame() {
     /* 旧存档停在外出阶段但缺行囊：整体并入行囊（数量不变） */
     ensurePack(s);
     /* V2.2 PATCH END */
-    s.wall = Math.round(clamp(Number(s.wall) || 0, 0, WALL_MAX));
+    s.wall = Math.round(clamp(Number(s.wall) || 0, 0, V10.wallMax(s)));
     /* IAA PATCH BEGIN */
     const maxAp = s.phase === 'day'
       ? AP_DAY + (s.ads.energyDay === s.day ? 1 : 0)
@@ -980,7 +993,7 @@ function applyEffects(fx) {
     let after = before + amt;
     if (k === 'hp') after = clamp(after, 0, state.maxHp);
     else if (k === 'satiety' || k === 'hydration') after = clamp(after, 0, 100);
-    else if (k === 'wall') after = clamp(after, 0, WALL_MAX);
+    else if (k === 'wall') after = clamp(after, 0, V10.wallMax(state));
     else if (k === 'ap') after = Math.max(0, after);
     else if (k === 'food' || k === 'water' || k === 'bandage') after = clamp(after, 0, 9);
     else if (k === 'med') after = clamp(after, 0, 5);
@@ -1104,6 +1117,10 @@ function chooseEventOption(index) {
   if (state.hp <= 0) { finishGame('dead', res.death || `倒在了「${ev.title}」的搜索里`); return; }
   /* V2.2 PATCH BEGIN · 固定图纸点必得 / 资源点深入材料池（先于结算展示） */
   const extra = grantPointExtras(ev, index, picked);
+  /* V2.10 PATCH BEGIN · 点位完成后：无籍者记号 / 地点档案 / 图纸归档 */
+  const _v10 = opt.leave ? { chips: [] } : V10.afterPointResolved(ev);
+  if (_v10.chips.length) extra.chips.push(..._v10.chips);
+  /* V2.10 PATCH END */
   /* V2.2 PATCH END */
   const loc = ev.locId ? locationById(ev.locId) : null;
   const eyebrow = ev.kind === 'random'
@@ -1242,8 +1259,8 @@ function doBuild(kind) {
   if (!state || state.over || state.phase !== 'night' || state.ui.stage.type !== 'camp') return;
   if (state.ap < 1) { ENGINE_HOOKS.toast('行动点不足。'); return; }
   if (kind === 'wall') {
-    if (state.wall >= WALL_MAX) { ENGINE_HOOKS.toast('围墙已经修到最高了。'); return; }
-    const cost = WALL_COSTS[state.wall];
+    if (state.wall >= V10.wallMax(state)) { ENGINE_HOOKS.toast('围墙已经修到最高了。'); return; }
+    const cost = V10.wallCostAt(state);
     if (state.scrap < cost) { ENGINE_HOOKS.toast(`废铁不足：修这段墙需要 ${cost} 份废铁。`); return; }
     const applied = applyEffects(energyCost({ ap: -1, satiety: -3, hydration: -3, scrap: -cost, wall: 1 }));
     state.stats.campWork += 1;
@@ -1253,8 +1270,8 @@ function doBuild(kind) {
     showResult({
       kind: 'good', stamp: '筑',
       eyebrow: `夜间整备 · 修筑围墙 · 第 ${state.day} 夜`,
-      title: state.wall >= WALL_MAX ? '围墙到顶了' : `围墙 ${state.wall}/4 · 营地防御 ${def}`,
-      text: state.wall >= WALL_MAX
+      title: state.wall >= V10.wallMax(state) ? '围墙到顶了' : `围墙 ${state.wall}/${V10.wallMax(state)} · 营地防御 ${def}`,
+      text: state.wall >= V10.wallMax(state)
         ? '最后一根钢筋被你敲进土里。现在这座营地看上去像个真正不好惹的地方了。'
         : '你把弯铁皮和尖木桩一层层钉上去，锤声在夜色里传得很远。ROVER-7 更新了防御评估：每段围墙 +8 防御。',
       chips: applied.chips
@@ -1288,10 +1305,18 @@ function doBuild(kind) {
 function doCraft() {
   if (!state || state.over || state.phase !== 'night' || state.ui.stage.type !== 'camp') return;
   if (state.ap < 1) { ENGINE_HOOKS.toast('行动点不足。'); return; }
-  if (!state.modules.bench) { ENGINE_HOOKS.toast('需要先建造工作台。'); return; }
   if (state.med >= 5) { ENGINE_HOOKS.toast('急救包最多携带 5 个。'); return; }
-  if (state.parts < 2 || state.scrap < 1) { ENGINE_HOOKS.toast('材料不足：制作急救包需要 2 份元件和 1 份废铁。'); return; }
-  const applied = applyEffects(energyCost({ ap: -1, satiety: -2, hydration: -2, parts: -2, scrap: -1, med: 1 }));
+  /* V2.10 PATCH BEGIN · 无工作台可简易合成（原配方外废铁 ×3、木头 ×1） */
+  const _kitExtra = V10.kitCraftExtra(state);
+  const _needScrap = 1 + (_kitExtra.scrap || 0);
+  const _needWood = _kitExtra.wood || 0;
+  if (state.parts < 2 || state.scrap < _needScrap || ((state.craft && state.craft.wood) || 0) < _needWood) {
+    ENGINE_HOOKS.toast('材料不足：制作急救包需要 2 份元件、' + _needScrap + ' 份废铁' + (_needWood ? '、' + _needWood + ' 份木头（无工作台简易合成）' : '') + '。'); return;
+  }
+  const _kitFx = { ap: -1, satiety: -2, hydration: -2, parts: -2, scrap: -_needScrap, med: 1 };
+  if (_needWood) _kitFx.wood = -_needWood;
+  const applied = applyEffects(energyCost(_kitFx));
+  /* V2.10 PATCH END */
   if (state.hp <= 0) { finishGame('dead', '你在火光前缝制敷料，缝着缝着就一头栽了下去'); return; }
   addLog('你借着火光重新裁布、消毒，做好了一个急救包。', 'good');
   showResult({
@@ -1338,10 +1363,11 @@ function calcHideDamage(st, raid) {
 }
 
 function rollRaid() {
-  const def = NIGHT_ENEMIES[state.day - 1];
+  const def = V10.nightEnemy(state.day);
   const variance = def.tag === 'final' ? 0 : randInt(-2, 2);
   return {
     day: state.day,
+    id: def.id,
     name: def.name,
     tag: def.tag,
     power: def.power + variance,
@@ -1352,7 +1378,7 @@ function rollRaid() {
 
 function doSleep() {
   if (!state || state.over || state.phase !== 'night' || state.ui.stage.type !== 'camp') return;
-  const chance = state.day >= MAX_DAY ? 1 : RAID_CHANCE[state.day - 1];
+  const chance = V10.raidChance(state);
   if (Math.random() < chance) {
     const raid = rollRaid();
     state.stats.raids += 1;
@@ -1370,17 +1396,17 @@ function doSleep() {
     title: '一夜无事',
     text: '风在围墙外绕了半圈，什么也没发生。火堆低低地烧着，你在天亮前醒了过来。灰峡的夜晚很少这么客气。',
     chips: applied.chips
-  }, { next: 'wake', primaryLabel: state.day >= MAX_DAY ? '迎接黎明 · 发出信号' : `天亮了 · 迎接第 ${state.day + 1} 日`, loc: 'camp' });
+  }, { next: 'wake', primaryLabel: V10.isFinalDay(state) ? '迎接黎明 · 发出信号' : `天亮了 · 迎接第 ${state.day + 1} 日`, loc: 'camp' });
   saveGame(); ENGINE_HOOKS.render();
 }
 
 function doWatch() {
   if (!state || state.over || state.phase !== 'night' || state.ui.stage.type !== 'camp') return;
   /* IAA PATCH BEGIN · P0 修复：第 7 夜禁用守夜，长夜兽潮不可绕过（策划案 §1.4 / §5.1） */
-  if (state.day >= MAX_DAY) { ENGINE_HOOKS.toast('第七夜守不住：长夜兽潮必至，必须正面守住营地。'); return; }
+  if (V10.isFinalDay(state)) { ENGINE_HOOKS.toast('最终夜守不住：' + V10.DEPTHS[V10.depthOf(state)].bossName + '必至，必须正面守住营地。'); return; }
   /* IAA PATCH END */
   if (state.ap < 1) { ENGINE_HOOKS.toast('行动点不足。先歇下吧，今夜只能入睡了。'); return; }
-  const applied = applyEffects(energyCost({ hp: -8, satiety: -12, hydration: -12 }));
+  const applied = applyEffects(energyCost({ hp: -V10.watchHpCost(state), satiety: -12, hydration: -12 }));
   state.stats.watches += 1;
   addLog('你抱着枪守在门口，睁着眼熬到了天边发白。', 'you');
   if (state.hp <= 0) { finishGame('dead', '你守着火堆熬到了后半夜，然后一头栽进了灰里'); return; }
@@ -1390,7 +1416,7 @@ function doWatch() {
     title: '你熬到了天边发白',
     text: '你往火里添了三次柴，把每一个可疑的声响都听成了脚步。天快亮时，灰峡东边出现了一条细细的白线。没有东西来撞门，但你的眼睛干得像砂纸。',
     chips: applied.chips
-  }, { next: 'wake', primaryLabel: state.day >= MAX_DAY ? '迎接黎明 · 发出信号' : `天亮了 · 迎接第 ${state.day + 1} 日`, loc: 'camp' });
+  }, { next: 'wake', primaryLabel: V10.isFinalDay(state) ? '迎接黎明 · 发出信号' : `天亮了 · 迎接第 ${state.day + 1} 日`, loc: 'camp' });
   saveGame(); ENGINE_HOOKS.render();
 }
 
@@ -1476,6 +1502,7 @@ function resolveRaid(act) {
 
   const applied = applyEffects(fx);
   addLog(`${raid.name}夜袭：${title}。`, kind === 'good' ? 'good' : kind === 'bad' ? 'bad' : 'warn');
+  V10.afterRaidSurvived(raid);
   if (state.hp <= 0) {
     const cause = act === 'fight'
       ? `「${raid.name}」在夜袭中要了你的命`
@@ -1490,7 +1517,7 @@ function resolveRaid(act) {
     title, text, chips: applied.chips
   }, {
     next: 'wake',
-    primaryLabel: state.day >= MAX_DAY ? '迎接黎明 · 发出信号' : `天亮了 · 迎接第 ${state.day + 1} 日`,
+    primaryLabel: V10.isFinalDay(state) ? '迎接黎明 · 发出信号' : `天亮了 · 迎接第 ${state.day + 1} 日`,
     loc: 'camp'
   });
   saveGame(); ENGINE_HOOKS.render();
@@ -1500,9 +1527,10 @@ function resolveRaid(act) {
 function advanceMorning() {
   if (!state || state.over) return;
   if (state.hp <= 0) { finishGame('dead', '你在天亮前停止了呼吸'); return; }
-  if (state.day >= MAX_DAY) { finishGame('signal'); return; }
+  if (V10.isFinalDay(state)) { finishGame('signal'); return; }
 
   state.day += 1;
+  V10.onMorning(state, state.day - 1);
   state.phase = 'day';
   state.ap = AP_DAY;
   /* V2.5 PATCH BEGIN · 第 2–7 日每晨获得 1 点属性点（共 6 点，只能在白昼营地分配） */
@@ -1534,7 +1562,7 @@ function finishGame(kind, cause) {
     { label: '存活天数', value: st.day, unit: '日' },
     { label: '击退夜袭', value: st.stats.raidsWon, unit: '次' },
     { label: '探索次数', value: st.stats.explored, unit: '次' },
-    { label: '围墙等级', value: st.wall, unit: '/ 4 段' },
+    { label: '围墙等级', value: st.wall, unit: '/ ' + V10.wallMax(st) + ' 段' },
     { label: '建成模块', value: built, unit: '/ 3 件' },
     { label: '剩余瓶盖', value: st.caps, unit: '枚' }
   ];
@@ -1579,6 +1607,9 @@ function finishGame(kind, cause) {
     return;
   }
   /* IAA PATCH END */
+  /* V2.10 PATCH BEGIN · 最终结算：档案 / 深度与出身解锁 / 深层回执 */
+  V10.onRunFinished(st, kind, outcome);
+  /* V2.10 PATCH END */
   st.outcome = outcome;
   clearSave();
   recordBest(outcome);
@@ -1600,7 +1631,7 @@ function quickUse(kind) {
   } else if (kind === 'drink') {
     if (avail(state, 'water') < 1) { ENGINE_HOOKS.toast(outdoor ? '行囊里的净水喝完了。野外只能靠行囊，回营地才能取仓库的水。' : '净水瓶已经空了。白天可以去“收集净水”，记得留一点行动点。'); return; }
     if (state.hydration >= 100) { ENGINE_HOOKS.toast('你已经喝不下了。'); return; }
-    const applied = applyEffects({ water: -1, hydration: 35 });
+    const applied = applyEffects({ water: -1, hydration: 35 + V10.waterDrinkBonus(state) });
     line = '你拧开瓶盖，小口小口地把水喝下去。' + applied.chips.map(c => c.text).join('、') + '。';
   } else if (kind === 'heal') {
     if (avail(state, 'med') < 1) { ENGINE_HOOKS.toast(outdoor ? '行囊里没有急救包。野外只能用随身携带的，或回营地再包扎。' : '急救包已经用完了。也许诊所能找到，或者建工作台自己做。'); return; }
@@ -1634,6 +1665,9 @@ function handleContinue() {
     /* SITE PATCH BEGIN */
     if (stage.next === 'siteContinue') { SITE.continueSite(); return; }
     if (stage.next === 'siteEnd') { SITE.leaveSite(); return; }
+    /* V2.10 PATCH BEGIN · 隐藏图点位结算后返回隐藏探索 */
+    if (stage.next === 'hiddenBack') { V10.backToHidden(); saveGame(); ENGINE_HOOKS.render(); return; }
+    /* V2.10 PATCH END */
     /* SITE PATCH END */
     state.ui.stage = { type: 'camp' };
   } else {
@@ -1651,14 +1685,14 @@ function handleContinue() {
 
 function raidPreview() {
   const def = defenseOf();
-  const enemy = NIGHT_ENEMIES[state.day - 1];
-  const chance = state.day >= MAX_DAY ? 1 : RAID_CHANCE[state.day - 1];
+  const enemy = V10.nightEnemy(state.day);
+  const chance = V10.raidChance(state);
   const gap = def - enemy.power;
   let level = 'low';
   if (chance >= 0.85 || gap <= -12) level = 'high';
   else if (chance >= 0.55 || gap < 0) level = 'mid';
   let label;
-  if (state.day >= MAX_DAY) label = '长夜必至 · 守住就是天亮';
+  if (V10.isFinalDay(state)) label = '长夜必至 · 守住就是天亮';
   else if (gap >= 8) label = '工事坚固 · 仍不可大意';
   else if (gap >= 0) label = '堪堪够用 · 别睡太死';
   else if (gap >= -8) label = '风声渐紧 · 今夜要警醒';
@@ -1683,7 +1717,7 @@ function getTip() {
   }
   if (stage.type === 'camp' && s.phase === 'night') {
     if (s.ap === 0) return '行动点用完了。现在只剩一个决定：躺下睡，还是抱着枪守到天亮。';
-    if (s.wall < WALL_MAX && s.scrap >= WALL_COSTS[s.wall]) return '手里的废料够修下一段围墙（+8 防御）。防御越高，夜里迎击越稳，躲藏时受的伤也越少。';
+    if (s.wall < V10.wallMax(s) && s.scrap >= V10.wallCostAt(s)) return '手里的废料够修下一段围墙（+8 防御）。防御越高，夜里迎击越稳，躲藏时受的伤也越少。';
     if (!s.modules.bench && s.scrap >= 4 && s.parts >= 2) return '先搭工作台吧。有了它，才能建集水器和瞭望塔，还能把废料做成急救包。';
     return '睡觉可能招来袭击，但打赢了有战利品；守夜能避开袭击，却会透支生命与水分。今晚风很大，别两个都想要。';
   }
@@ -1692,7 +1726,8 @@ function getTip() {
   if (stage.type === 'raid') return '迎击会消耗 1 发子弹（如果有）；驱赶是赌运气；躲藏最稳，但会丢物资。防线越高，三种选择都越从容。';
   if (stage.type === 'result' && stage.next === 'wake') return '天快亮了。清点剩下的东西——下一个白天的天气和遭遇，不会和今天完全一样。';
   if (stage.type === 'result') return '行动完成。别急着点下一步，先确认水和口粮还够撑到明天。';
-  return '白天探索，夜晚建造。撑过第 7 夜，让中继塔发出信号。';
+  if (stage.type === 'hidden') return '隐藏地图的探索不扣主图点位；三个隐藏点走完后守卫才会出现，击败它才能打开宝箱。';
+  return '白天探索，夜晚建造。撑过最终夜，让中继塔发出信号。';
 }
 
 /* SITE PATCH BEGIN */
@@ -1711,7 +1746,7 @@ const {
   recommendedSelection, selectionTotal, departureInfo, confirmDeparture,
   recipeRows, recipeText, recipeMissingText, craftStatus, craftList, blueprintList, hasBlueprint,
   blueprintCount, craftWeapon, grantPointExtras, rollEnemy, startCombat, rollEncounter,
-  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
+  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, combatStopBleed, damageText, weaponLine,
   loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY, ownsWeapon, weaponPower, bandageHealAmount,
   encounterChance, retreatChance,
   /* V2.5 PATCH BEGIN · 属性 / 护甲 / 战斗数值 V2.5+V2.6 */
@@ -1758,7 +1793,7 @@ export {
   avail, returnPack, ensurePack, recommendedSelection, selectionTotal, departureInfo, confirmDeparture,
   recipeRows, recipeText, recipeMissingText, craftStatus, craftList, blueprintList, hasBlueprint,
   blueprintCount, craftWeapon, grantPointExtras, rollEnemy, startCombat, rollEncounter,
-  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
+  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, combatStopBleed, damageText, weaponLine,
   weaponPower, bandageHealAmount, loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY,
   encounterChance, retreatChance,
   /* V2.5 PATCH BEGIN · V2.5 属性 / 护甲 / 18 级怪物 + V2.6 数值 */
@@ -1780,7 +1815,7 @@ export {
 
 export function getState() { return state; }
 export function setState(st) { state = st; return state; }
-export function startRun(originId) { state = createState(originId); return state; }
+export function startRun(originId, opts) { state = createState(originId, opts); return state; }
 export function resumeRun() { state = loadGame(); return state; }
 export function hasSave() { return Boolean(loadGame()); }
 
@@ -1788,7 +1823,10 @@ export function hasSave() { return Boolean(loadGame()); }
 SITE.initSiteEngine({
   ENGINE_HOOKS, LOCATIONS, OPT, OC,
   getState, locationById, getWeather, applyEffects, energyCost,
-  addLog, saveGame, finishGame
+  addLog, saveGame, finishGame,
+  /* V2.10 PATCH BEGIN · 抵达地点时标记 / 测绘员 / 折叠地图 */
+  onLocationArrive: V10.markLocationOnArrive
+  /* V2.10 PATCH END */
 });
 export { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from './site-data.js';
 /* SITE PATCH END */
@@ -1800,9 +1838,23 @@ EXP.initExpeditionEngine({
   locSiteComplete: SITE.locSiteComplete, hasMerchant,
   /* V2.5 PATCH BEGIN · combat-engine 共享的图纸库依赖 */
   loadBlueprints, saveBlueprints,
-  BLUEPRINTS: EXP.BLUEPRINTS, BLUEPRINT_ORDER: EXP.BLUEPRINT_ORDER
+  BLUEPRINTS: EXP.BLUEPRINTS, BLUEPRINT_ORDER: EXP.BLUEPRINT_ORDER,
   /* V2.5 PATCH END */
+  /* V2.10 PATCH BEGIN · 战斗胜利归档 / 隐藏守卫 */
+  noteCombatVictory: V10.noteCombatVictory
+  /* V2.10 PATCH END */
 });
-MER.initMerchantEngine({ ENGINE_HOOKS, getState, addLog, saveGame, applyEffects });
+MER.initMerchantEngine({ ENGINE_HOOKS, getState, getOrigin, addLog, saveGame, applyEffects });
 export { EXP, MER };
+/* V2.10 PATCH BEGIN · V2.7–V2.10 规则层依赖注入 */
+V10.initV10Engine({
+  ENGINE_HOOKS, getState, getOrigin, getWeather, locationById, applyEffects, energyCost,
+  addLog, addLogTo, saveGame, finishGame, showResult,
+  sitePointsOf: SITE.sitePointsOf, locSiteComplete: SITE.locSiteComplete,
+  loadBlueprints, saveBlueprints,
+  ORIGINS, LOCATIONS, ENEMIES: EXP.ENEMIES,
+  BLUEPRINT_ORDER: EXP.BLUEPRINT_ORDER, BLUEPRINTS: EXP.BLUEPRINTS,
+  startHiddenCombat: (mid, guardId, lv) => startCombat(lv, guardId, { hiddenMap: mid })
+});
+/* V2.10 PATCH END */
 /* V2.2 PATCH END */

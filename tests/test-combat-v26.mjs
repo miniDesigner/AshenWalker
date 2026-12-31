@@ -39,17 +39,26 @@ function outdoor(st, weaponId = 'rustyPipe', armorId = '', locId = 'ruins') {
 /* ============================================================
    四维属性与派生公式
    ============================================================ */
-test('属性：三出身初始四维（总 21）、生命 = 基础 + 体质、派生概率与上限', () => {
+test('属性：七出身初始四维（初始三出身总 21）、生命 = 基础 + 体质、派生概率与上限', () => {
   const { st } = memoryEngine('scav');
   assert.deepEqual(E.ATTR_DEFAULTS, {
     scav: { con: 5, str: 5, agi: 6, per: 5 },
     deserter: { con: 6, str: 7, agi: 4, per: 4 },
-    medic: { con: 5, str: 4, agi: 5, per: 7 }
+    medic: { con: 5, str: 4, agi: 5, per: 7 },
+    waterworker: { con: 5, str: 4, agi: 6, per: 6 },
+    rustrunner: { con: 6, str: 6, agi: 5, per: 4 },
+    surveyor: { con: 4, str: 4, agi: 6, per: 7 },
+    nightwalker: { con: 6, str: 5, agi: 6, per: 4 }
   });
   assert.deepEqual(E.ATTR_KEYS, ['con', 'str', 'agi', 'per']);
-  assert.equal(E.ATTR_POINTS_TOTAL, 6);
-  for (const def of Object.values(E.ATTR_DEFAULTS)) {
-    assert.equal(def.con + def.str + def.agi + def.per, 21, '开局总属性 21');
+  assert.equal(E.ATTR_POINTS_TOTAL, 29, '第 2–30 日每晨 +1 点');
+  for (const id of ['scav', 'deserter', 'medic']) {
+    const def = E.ATTR_DEFAULTS[id];
+    assert.equal(def.con + def.str + def.agi + def.per, 21, '初始三出身开局总属性 21');
+  }
+  for (const id of ['waterworker', 'rustrunner', 'surveyor', 'nightwalker']) {
+    const def = E.ATTR_DEFAULTS[id];
+    assert.ok(def.con + def.str + def.agi + def.per >= 20, id + ' 初始属性合法');
   }
   // 拾荒客
   let p = E.playerStats(st);
@@ -178,13 +187,17 @@ test('护甲：四件数值 / 先手 / 合成条件 / 每种限一件 / 不可�
   assert.equal(p.armorTotal, 13, '体质 5 + 合金甲 8');
   assert.equal(p.initiative, 3, '敏捷 6 − 3');
 
-  // 无工作台不可缝制
+  // 无工作台：简易缝制（废铁 +3、木头 +1）
   st.ui.stage = { type: 'camp' }; st.pack = null;
   st.armors = [];
   st.craft = { weaponParts: 0, pipe: 1, wood: 1, oldCloth: 3 };
   st.scrap = 10;
-  assert.equal(E.armorCraftStatus(st, 'cloth').needBench, true);
+  const softCloth = E.armorCraftStatus(st, 'cloth');
+  assert.equal(softCloth.ok, false, '无工作台布甲需额外木头 1（共 2）');
+  assert.equal(softCloth.soft, true);
+  assert.deepEqual(softCloth.rows.filter(r => r.key === 'wood' || r.key === 'oldCloth').map(r => [r.key, r.need]), [['oldCloth', 3], ['wood', 2]]);
   assert.equal(E.craftArmor('cloth').ok, false);
+  st.modules.bench = false;
   assert.equal(E.armorCraftList(st).length, 2);
   assert.deepEqual(E.armorRecipeRows(st, 'cloth').map(r => [r.key, r.have, r.need, r.enough]), [
     ['oldCloth', 3, 3, true], ['wood', 1, 1, true]

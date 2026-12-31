@@ -154,7 +154,7 @@ export function confirmDeparture(sel) {
   const loc = sel && E.locationById(sel.locId);
   if (!loc) return { ok: false, reason: '地点无效' };
   if (s.ap < 1) return { ok: false, reason: '行动点不足 · 先结束白昼或用应急配给' };
-  if (E.locSiteComplete(loc) && !E.hasMerchant(loc)) return { ok: false, reason: '此处已全部探明' };
+  /* V2.10：全清地点仍可出发（本局无新点，不再拦截） */
   const items = sel.items || {};
   const pack = { weaponId: 'fists', armorId: '', food: 0, water: 0, med: 0, bandage: 0 };
   let total = 0;
@@ -204,19 +204,31 @@ export function recipeMissingText(s = st()) {
   return '材料不足：' + lack.map(r => `${r.label}差 ${r.gap}`).join('、');
 }
 
+/** V2.10 软限制配方：无工作台简易合成 +废铁3/木头1；无图纸试制 +废铁2/木头1；两者叠加 +废铁5/木头2 */
+export function craftCost(s, weaponId) {
+  const w = WEAPONS[weaponId] || {};
+  const noBench = !(s && s.modules && s.modules.bench);
+  const noBlueprint = Boolean(w.blueprint && !hasBlueprint(w.blueprint));
+  const scrap = CRAFT_RECIPE.scrap + (noBench ? 3 : 0) + (noBlueprint ? 2 : 0);
+  const wood = CRAFT_RECIPE.wood + (noBench ? 1 : 0) + (noBlueprint ? 1 : 0);
+  return { weaponParts: CRAFT_RECIPE.weaponParts, scrap, pipe: CRAFT_RECIPE.pipe, wood, noBench, noBlueprint };
+}
 export function craftStatus(s, weaponId) {
   if (!s) return { ok: false, reason: '无状态' };
   const w = WEAPONS[weaponId];
   if (!w || !CRAFTABLE.includes(weaponId)) return { ok: false, reason: '不可制作', invalid: true };
-  if (!s.modules || !s.modules.bench) return { ok: false, reason: '先建造工作台', needBench: true };
-  if (w.blueprint && !hasBlueprint(w.blueprint)) {
-    const bp = BLUEPRINTS[w.blueprint];
-    return { ok: false, reason: `图纸未解锁 · 来源：${bp.source}`, locked: true, blueprint: w.blueprint };
-  }
   if (ownedWeapons(s).includes(weaponId)) return { ok: false, reason: '已拥有', owned: true };
-  const miss = recipeMissingText(s);
-  if (miss) return { ok: false, reason: miss, missing: true };
-  return { ok: true, reason: '', rows: recipeRows(s) };
+  const cost = craftCost(s, weaponId);
+  const craft = s.craft || {};
+  const rows = [
+    { key: 'weaponParts', label: MATERIAL_LABELS.weaponParts, need: cost.weaponParts, have: Math.floor(Number(craft.weaponParts) || 0) },
+    { key: 'scrap', label: MATERIAL_LABELS.scrap, need: cost.scrap, have: Math.floor(Number(s.scrap) || 0) },
+    { key: 'pipe', label: MATERIAL_LABELS.pipe, need: cost.pipe, have: Math.floor(Number(craft.pipe) || 0) },
+    { key: 'wood', label: MATERIAL_LABELS.wood, need: cost.wood, have: Math.floor(Number(craft.wood) || 0) }
+  ].map(r => ({ ...r, enough: r.have >= r.need, gap: Math.max(0, r.need - r.have) }));
+  const lack = rows.filter(r => !r.enough);
+  if (lack.length) return { ok: false, reason: '材料不足：' + lack.map(r => `${r.label}差 ${r.gap}`).join('、'), missing: true, rows, cost, trial: cost.noBlueprint, simple: cost.noBench };
+  return { ok: true, reason: '', rows, cost, trial: cost.noBlueprint, simple: cost.noBench };
 }
 
 /** 合成列表模型：7 把可制作武器 + 图纸解锁状态与来源 */
@@ -228,6 +240,7 @@ export function craftList(s = st()) {
       blueprint: w.blueprint || null,
       blueprintUnlocked: w.blueprint ? hasBlueprint(w.blueprint) : true,
       source: w.blueprint ? BLUEPRINTS[w.blueprint].source : '无图纸 · 工作台直接制作',
+      cost: craftCost(s, id),
       status: craftStatus(s, id)
     };
   });
@@ -247,10 +260,12 @@ export function craftWeapon(weaponId) {
   const status = craftStatus(s, weaponId);
   if (!status.ok) { if (status.reason) hooks().toast(status.reason); return { ok: false, reason: status.reason }; }
   if (!s.craft) s.craft = { weaponParts: 0, pipe: 0, wood: 0, oldCloth: 0 };
-  E.applyEffects({ weaponParts: -CRAFT_RECIPE.weaponParts, scrap: -CRAFT_RECIPE.scrap, pipe: -CRAFT_RECIPE.pipe, wood: -CRAFT_RECIPE.wood });
+  const cost = status.cost || craftCost(s, weaponId);
+  E.applyEffects({ weaponParts: -cost.weaponParts, scrap: -cost.scrap, pipe: -cost.pipe, wood: -cost.wood });
   s.weapons.push(weaponId);
   const w = WEAPONS[weaponId];
-  E.addLog(`工作台合成：${w.name} 已入库（${damageText(w)}）。`, 'good');
+  const mode = status.simple && status.trial ? '营地简易试制' : status.simple ? '营地简易合成' : status.trial ? '试制（未用图纸）' : '工作台合成';
+  E.addLog(`${mode}：${w.name} 已入库（${damageText(w)}${status.trial ? '；试制不获得图纸，产物与图纸制作相同' : ''}）。`, 'good');
   E.saveGame();
   return { ok: true, weaponId };
 }
@@ -327,7 +342,7 @@ export function grantPointExtras(ev, optionIndex, picked) {
 export {
   PACK_KEYS, weaponById, ownedWeapons, ownsWeapon, equippedWeaponId, bestOwnedWeapon,
   avail, damageText, weaponLine, weaponPower, bandageHealAmount,
-  rollEnemy, startCombat, rollEncounter, combatView, combatAttack, combatHeal, combatRetreat,
+  rollEnemy, startCombat, rollEncounter, combatView, combatAttack, combatHeal, combatRetreat, combatStopBleed,
   closeCombat, startCombat as startEncounter,
   defaultAttrs, ensureAttrs, attrPointsOf, playerStats, allocAttr, attrView,
   armorById, ownedArmors, ownsArmor, equippedArmorId, bestOwnedArmor, armorLine, armorChoices,

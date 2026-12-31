@@ -37,6 +37,10 @@ import * as SITE from './site-engine.js';
 import * as EXP from './expedition-engine.js';
 import * as MER from './merchant-engine.js';
 /* V2.2 PATCH END */
+/* V2.10 PATCH BEGIN · 档案 / 深度 / 隐藏图 / 新出身规则层 */
+import * as V10 from './v10-engine.js';
+export { V10 };
+/* V2.10 PATCH END */
 const memoryStore = new Map();
 export const ENGINE_HOOKS = {
   storage: {
@@ -86,7 +90,7 @@ const {
   recommendedSelection, selectionTotal, departureInfo, confirmDeparture,
   recipeRows, recipeText, recipeMissingText, craftStatus, craftList, blueprintList, hasBlueprint,
   blueprintCount, craftWeapon, grantPointExtras, rollEnemy, startCombat, rollEncounter,
-  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
+  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, combatStopBleed, damageText, weaponLine,
   loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY, ownsWeapon, weaponPower, bandageHealAmount,
   encounterChance, retreatChance,
   /* V2.5 PATCH BEGIN · 属性 / 护甲 / 战斗数值 V2.5+V2.6 */
@@ -133,7 +137,7 @@ export {
   avail, returnPack, ensurePack, recommendedSelection, selectionTotal, departureInfo, confirmDeparture,
   recipeRows, recipeText, recipeMissingText, craftStatus, craftList, blueprintList, hasBlueprint,
   blueprintCount, craftWeapon, grantPointExtras, rollEnemy, startCombat, rollEncounter,
-  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
+  combatView, combatAttack, combatHeal, combatRetreat, closeCombat, combatStopBleed, damageText, weaponLine,
   weaponPower, bandageHealAmount, loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY,
   encounterChance, retreatChance,
   /* V2.5 PATCH BEGIN · V2.5 属性 / 护甲 / 18 级怪物 + V2.6 数值 */
@@ -155,7 +159,7 @@ export {
 
 export function getState() { return state; }
 export function setState(st) { state = st; return state; }
-export function startRun(originId) { state = createState(originId); return state; }
+export function startRun(originId, opts) { state = createState(originId, opts); return state; }
 export function resumeRun() { state = loadGame(); return state; }
 export function hasSave() { return Boolean(loadGame()); }
 
@@ -163,7 +167,10 @@ export function hasSave() { return Boolean(loadGame()); }
 SITE.initSiteEngine({
   ENGINE_HOOKS, LOCATIONS, OPT, OC,
   getState, locationById, getWeather, applyEffects, energyCost,
-  addLog, saveGame, finishGame
+  addLog, saveGame, finishGame,
+  /* V2.10 PATCH BEGIN · 抵达地点时标记 / 测绘员 / 折叠地图 */
+  onLocationArrive: V10.markLocationOnArrive
+  /* V2.10 PATCH END */
 });
 export { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from './site-data.js';
 /* SITE PATCH END */
@@ -175,11 +182,25 @@ EXP.initExpeditionEngine({
   locSiteComplete: SITE.locSiteComplete, hasMerchant,
   /* V2.5 PATCH BEGIN · combat-engine 共享的图纸库依赖 */
   loadBlueprints, saveBlueprints,
-  BLUEPRINTS: EXP.BLUEPRINTS, BLUEPRINT_ORDER: EXP.BLUEPRINT_ORDER
+  BLUEPRINTS: EXP.BLUEPRINTS, BLUEPRINT_ORDER: EXP.BLUEPRINT_ORDER,
   /* V2.5 PATCH END */
+  /* V2.10 PATCH BEGIN · 战斗胜利归档 / 隐藏守卫 */
+  noteCombatVictory: V10.noteCombatVictory
+  /* V2.10 PATCH END */
 });
-MER.initMerchantEngine({ ENGINE_HOOKS, getState, addLog, saveGame, applyEffects });
+MER.initMerchantEngine({ ENGINE_HOOKS, getState, getOrigin, addLog, saveGame, applyEffects });
 export { EXP, MER };
+/* V2.10 PATCH BEGIN · V2.7–V2.10 规则层依赖注入 */
+V10.initV10Engine({
+  ENGINE_HOOKS, getState, getOrigin, getWeather, locationById, applyEffects, energyCost,
+  addLog, addLogTo, saveGame, finishGame, showResult,
+  sitePointsOf: SITE.sitePointsOf, locSiteComplete: SITE.locSiteComplete,
+  loadBlueprints, saveBlueprints,
+  ORIGINS, LOCATIONS, ENEMIES: EXP.ENEMIES,
+  BLUEPRINT_ORDER: EXP.BLUEPRINT_ORDER, BLUEPRINTS: EXP.BLUEPRINTS,
+  startHiddenCombat: (mid, guardId, lv) => startCombat(lv, guardId, { hiddenMap: mid })
+});
+/* V2.10 PATCH END */
 /* V2.2 PATCH END */
 `;
 
@@ -780,10 +801,178 @@ const KIT_LABELS = { food: '口粮', water: '净水', med: '急救包', bandage:
   return out;
 }
 
+
+/**
+ * V2.10 总整合补丁：流放深度 D1–D4、7 出身、107 档案 / R1–R10、整备协议、深层 23 夜袭与 8 段墙、
+ * 隐藏图 H1–H5 阶段、软限制与结算钩子。逻辑主要落在 v10-engine.js，主引擎只做状态 / 调度接线。
+ */
+function applyV210Patches(src) {
+  let out = src;
+  const rep = (from, to) => {
+    if (!out.includes(from)) throw new Error(`sync-engine: V2.10 补丁未命中：${from.slice(0, 100)}`);
+    out = out.replace(from, to);
+  };
+  // 0) 夜袭表 7 → 30（NIGHT_RAIDS）
+  out = out.replace(/const NIGHT_ENEMIES = \[[\s\S]*?\n\];/, 'const NIGHT_ENEMIES = V10.NIGHT_RAIDS;');
+  // 1) 新四出身并入 ORIGINS / ORIGIN_ORDER
+  rep(`const ORIGIN_ORDER = ['scav', 'deserter', 'medic'];`,
+      `const ORIGIN_ORDER = ['scav', 'deserter', 'medic'];
+/* V2.10 PATCH BEGIN · 新四出身（D1–D4 最终日解锁） */
+Object.assign(ORIGINS, V10.ORIGINS_EXTRA);
+for (const _id of V10.ORIGIN_ORDER_V10) if (!ORIGIN_ORDER.includes(_id)) ORIGIN_ORDER.push(_id);
+/* V2.10 PATCH END */`);
+  // 1b) 深层 9 地点并入 LOCATIONS（四层 23 地点）
+  rep(`const LOCATIONS = [...LOCATIONS_A, ...LOCATIONS_B];`,
+      `const LOCATIONS = [...LOCATIONS_A, ...LOCATIONS_B];
+/* V2.10 PATCH BEGIN · 深层 9 地点并入地点表（E/F/G 三层） */
+for (const _l of V10.DEEP_LOCATIONS) if (!LOCATIONS.some(x => x.id === _l.id)) LOCATIONS.push(_l);
+/* V2.10 PATCH END */`);
+  // 2) createState(originId, opts) + initRunState
+  rep(`function createState(originId) {
+  const o = ORIGINS[originId] || ORIGINS.scav;`,
+      `function createState(originId, opts) {
+  const o = ORIGINS[originId] || ORIGINS.scav;`);
+  rep(`  addLogTo(st, '提示：点击按钮，或输入 1–9 选择；在下方输入 status、eat、help 等指令。', 'sys');
+  return st;
+}`,
+      `  addLogTo(st, '提示：点击按钮，或输入 1–9 选择；在下方输入 status、eat、help 等指令。', 'sys');
+  /* V2.10 PATCH BEGIN · 深度 / 协议 / 隐藏图局内状态 */
+  V10.initRunState(st, opts);
+  /* V2.10 PATCH END */
+  return st;
+}`);
+  // 3) loadGame 深度上限 30、迁移、hidden 阶段、IAA 日戳上限
+  rep(`if (!s || s.version !== 1 || !ORIGINS[s.origin] || !Number.isFinite(s.day) || s.day < 1 || s.day > MAX_DAY) return null;`,
+      `if (!s || s.version !== 1 || !ORIGINS[s.origin] || !Number.isFinite(s.day) || s.day < 1 || s.day > 30) return null;`);
+  rep(`    if (!['camp', 'dusk', 'site', 'event', 'result', 'raid', 'merchant'].includes(stage.type)) stage = { type: 'camp' };`,
+      `    if (!['camp', 'dusk', 'site', 'event', 'result', 'raid', 'merchant', 'hidden'].includes(stage.type)) stage = { type: 'camp' };
+    /* V2.10 PATCH BEGIN · 隐藏图阶段校验 */
+    if (stage.type === 'hidden' && (!stage.mapId || !V10.HIDDEN_MAPS[stage.mapId] || s.phase !== 'day')) stage = { type: 'camp' };
+    if (stage.type === 'hidden') stage.firstFree = Boolean(stage.firstFree);
+    /* V2.10 PATCH END */`);
+  rep(`      if (!['camp', 'site', 'event', 'result', 'merchant'].includes(stage.type)) stage = { type: 'camp' };`,
+      `      if (!['camp', 'site', 'event', 'result', 'merchant', 'hidden'].includes(stage.type)) stage = { type: 'camp' };`);
+  rep(`    s.modules = Object.assign({ bench: false, collector: false, tower: false }, s.modules || {});`,
+      `    /* V2.10 PATCH BEGIN · 旧档迁移：depth / finalDay / protocols / hiddenRun / hiddenFlags */
+    V10.migrateState(s);
+    /* V2.10 PATCH END */
+    s.modules = Object.assign({ bench: false, collector: false, tower: false }, s.modules || {});`);
+  rep(`    s.wall = Math.round(clamp(Number(s.wall) || 0, 0, WALL_MAX));`,
+      `    s.wall = Math.round(clamp(Number(s.wall) || 0, 0, V10.wallMax(s)));`);
+  rep(`      energyDay: Math.floor(clamp(Number(ad.energyDay) || 0, 0, MAX_DAY)),`,
+      `      energyDay: Math.floor(clamp(Number(ad.energyDay) || 0, 0, 30)),`);
+  // 4) applyEffects 围墙上限按深度
+  rep(`    else if (k === 'wall') after = clamp(after, 0, WALL_MAX);`,
+      `    else if (k === 'wall') after = clamp(after, 0, V10.wallMax(state));`);
+  // 5) doCraft 软限制（无工作台简易合成）
+  rep(`  if (!state.modules.bench) { ENGINE_HOOKS.toast('需要先建造工作台。'); return; }
+  if (state.med >= 5) { ENGINE_HOOKS.toast('急救包最多携带 5 个。'); return; }
+  if (state.parts < 2 || state.scrap < 1) { ENGINE_HOOKS.toast('材料不足：制作急救包需要 2 份元件和 1 份废铁。'); return; }
+  const applied = applyEffects(energyCost({ ap: -1, satiety: -2, hydration: -2, parts: -2, scrap: -1, med: 1 }));`,
+      `  if (state.med >= 5) { ENGINE_HOOKS.toast('急救包最多携带 5 个。'); return; }
+  /* V2.10 PATCH BEGIN · 无工作台可简易合成（原配方外废铁 ×3、木头 ×1） */
+  const _kitExtra = V10.kitCraftExtra(state);
+  const _needScrap = 1 + (_kitExtra.scrap || 0);
+  const _needWood = _kitExtra.wood || 0;
+  if (state.parts < 2 || state.scrap < _needScrap || ((state.craft && state.craft.wood) || 0) < _needWood) {
+    ENGINE_HOOKS.toast('材料不足：制作急救包需要 2 份元件、' + _needScrap + ' 份废铁' + (_needWood ? '、' + _needWood + ' 份木头（无工作台简易合成）' : '') + '。'); return;
+  }
+  const _kitFx = { ap: -1, satiety: -2, hydration: -2, parts: -2, scrap: -_needScrap, med: 1 };
+  if (_needWood) _kitFx.wood = -_needWood;
+  const applied = applyEffects(energyCost(_kitFx));
+  /* V2.10 PATCH END */`);
+  // 6) 白昼/黑夜守夜产出界限（统一替换 state.day >= MAX_DAY）
+  out = out.split('state.day >= MAX_DAY').join('V10.isFinalDay(state)');
+  // 守夜生命消耗（长夜行者 4）
+  rep(`  const applied = applyEffects(energyCost({ hp: -8, satiety: -12, hydration: -12 }));`,
+      `  const applied = applyEffects(energyCost({ hp: -V10.watchHpCost(state), satiety: -12, hydration: -12 }));`);
+  // 7) 修墙：动态上限与成本
+  rep(`    if (state.wall >= WALL_MAX) { ENGINE_HOOKS.toast('围墙已经修到最高了。'); return; }
+    const cost = WALL_COSTS[state.wall];`,
+      `    if (state.wall >= V10.wallMax(state)) { ENGINE_HOOKS.toast('围墙已经修到最高了。'); return; }
+    const cost = V10.wallCostAt(state);`);
+  rep(`      title: state.wall >= WALL_MAX ? '围墙到顶了' : \`围墙 \${state.wall}/4 · 营地防御 \${def}\`,`,
+      `      title: state.wall >= V10.wallMax(state) ? '围墙到顶了' : \`围墙 \${state.wall}/\${V10.wallMax(state)} · 营地防御 \${def}\`,`);
+  rep(`      text: state.wall >= WALL_MAX`, `      text: state.wall >= V10.wallMax(state)`);
+  // 8) 夜袭：机会、伙伴、编号
+  rep(`  const chance = V10.isFinalDay(state) ? 1 : RAID_CHANCE[state.day - 1];
+  if (Math.random() < chance) {`,
+      `  const chance = V10.raidChance(state);
+  if (Math.random() < chance) {`);
+  rep(`function rollRaid() {
+  const def = NIGHT_ENEMIES[state.day - 1];`,
+      `function rollRaid() {
+  const def = V10.nightEnemy(state.day);`);
+  rep(`  return {
+    day: state.day,
+    name: def.name,`, `  return {
+    day: state.day,
+    id: def.id,
+    name: def.name,`);
+  // 9) 夜袭存活归档
+  rep(`  addLog(\`\${raid.name}夜袭：\${title}。\`, kind === 'good' ? 'good' : kind === 'bad' ? 'bad' : 'warn');`,
+      `  addLog(\`\${raid.name}夜袭：\${title}。\`, kind === 'good' ? 'good' : kind === 'bad' ? 'bad' : 'warn');
+  V10.afterRaidSurvived(raid);`);
+  // 9b) 最终夜守夜提示随深度 Boss 名；次日推进写入续行节界
+  rep(`  if (V10.isFinalDay(state)) { ENGINE_HOOKS.toast('第七夜守不住：长夜兽潮必至，必须正面守住营地。'); return; }`,
+      `  if (V10.isFinalDay(state)) { ENGINE_HOOKS.toast('最终夜守不住：' + V10.DEPTHS[V10.depthOf(state)].bossName + '必至，必须正面守住营地。'); return; }`);
+  rep(`  state.day += 1;
+  state.phase = 'day';
+  state.ap = AP_DAY;`,
+      `  state.day += 1;
+  V10.onMorning(state, state.day - 1);
+  state.phase = 'day';
+  state.ap = AP_DAY;`);
+  // 10) 结算：写档案 / 深层回执 / 解锁
+  rep(`  st.outcome = outcome;
+  clearSave();`, `  /* V2.10 PATCH BEGIN · 最终结算：档案 / 深度与出身解锁 / 深层回执 */
+  V10.onRunFinished(st, kind, outcome);
+  /* V2.10 PATCH END */
+  st.outcome = outcome;
+  clearSave();`);
+  rep(`    { label: '围墙等级', value: st.wall, unit: '/ 4 段' },`,
+      `    { label: '围墙等级', value: st.wall, unit: '/ ' + V10.wallMax(st) + ' 段' },`);
+  // 11) 快用饮水：水站工 +5
+  rep(`    const applied = applyEffects({ water: -1, hydration: 35 });`,
+      `    const applied = applyEffects({ water: -1, hydration: 35 + V10.waterDrinkBonus(state) });`);
+  // 12) 点位结算钩子：档案 / 无籍者记号 / 图纸
+  rep(`  const extra = grantPointExtras(ev, index, picked);`,
+      `  const extra = grantPointExtras(ev, index, picked);
+  /* V2.10 PATCH BEGIN · 点位完成后：无籍者记号 / 地点档案 / 图纸归档 */
+  const _v10 = opt.leave ? { chips: [] } : V10.afterPointResolved(ev);
+  if (_v10.chips.length) extra.chips.push(..._v10.chips);
+  /* V2.10 PATCH END */`);
+  // 13) handleContinue 隐藏结算返回
+  rep(`    if (stage.next === 'siteEnd') { SITE.leaveSite(); return; }`,
+      `    if (stage.next === 'siteEnd') { SITE.leaveSite(); return; }
+    /* V2.10 PATCH BEGIN · 隐藏图点位结算后返回隐藏探索 */
+    if (stage.next === 'hiddenBack') { V10.backToHidden(); saveGame(); ENGINE_HOOKS.render(); return; }
+    /* V2.10 PATCH END */`);
+  // 14) raidPreview
+  rep(`  const def = defenseOf();
+  const enemy = NIGHT_ENEMIES[state.day - 1];
+  const chance = V10.isFinalDay(state) ? 1 : RAID_CHANCE[state.day - 1];`,
+      `  const def = defenseOf();
+  const enemy = V10.nightEnemy(state.day);
+  const chance = V10.raidChance(state);`);
+  // 14b) 提示文案：围墙上限 / 最终夜随深度
+  rep(`    if (s.wall < WALL_MAX && s.scrap >= WALL_COSTS[s.wall]) return '手里的废料够修下一段围墙（+8 防御）。`,
+      `    if (s.wall < V10.wallMax(s) && s.scrap >= V10.wallCostAt(s)) return '手里的废料够修下一段围墙（+8 防御）。`);
+  rep(`  return '白天探索，夜晚建造。撑过第 7 夜，让中继塔发出信号。';`,
+      `  if (stage.type === 'hidden') return '隐藏地图的探索不扣主图点位；三个隐藏点走完后守卫才会出现，击败它才能打开宝箱。';
+  return '白天探索，夜晚建造。撑过最终夜，让中继塔发出信号。';`);
+  // 14c) 开局目标文案随深度（initRunState 随后会补写深度日志）
+  rep(`  addLogTo(st, '目标：撑过第 7 夜，让中继塔发出信号。白天探索，入夜后建造。', 'you');`,
+      `  addLogTo(st, '目标：撑过最终夜，让中继塔发出信号。白天探索，入夜后建造。', 'you');`);
+  // 15–16) 依赖注入与 startRun 签名位于 EXPORTS 模板（见文件末尾 EXPORTS 定义），不在此处 patch
+  return out;
+}
+
 body = applyIaaPatches(body);
 body = applySitePatches(body);
 body = applyV22Patches(body);
 body = applyV25Patches(body);
+body = applyV210Patches(body);
 const output = HEADER + body + EXPORTS;
 fs.writeFileSync(OUT, output, 'utf8');
-console.log(`sync-engine: ${lines.length} 行源 HTML → ${OUT} (${output.split('\n').length} 行) + IAA 补丁 5 处 + SITE 补丁 12 处 + V2.2/V2.3 补丁 + V2.5/V2.6 补丁 9 处 + HEADER hooks`);
+console.log(`sync-engine: ${lines.length} 行源 HTML → ${OUT} (${output.split('\n').length} 行) + IAA 补丁 5 处 + SITE 补丁 12 处 + V2.2/V2.3 补丁 + V2.5/V2.6 补丁 9 处 + V2.10 补丁 + HEADER hooks`);

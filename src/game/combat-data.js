@@ -6,6 +6,7 @@
  *   - 18 个具名敌人最终数值、等级闪避、遭遇池、首领技能：V2.6《战斗成长数值与对抗曲线》
  * 纯数据模块，不依赖引擎；所有数值集中在本文件，方便策划调整与回归模拟。
  */
+import { DEEP_ENEMIES as DEEP_RAW, FIRST_WEEK_EXTRA as FIRST_RAW } from './v10-data.js';
 
 /* ============================================================
    武器总表（V2.5 §4.2 固定伤害）
@@ -125,7 +126,17 @@ export const MATERIAL_POOLS = Object.freeze({
   mall: ['pipe', 'wood'],
   residential: ['wood'],
   gang: ['weaponParts', 'pipe', 'wood'],
-  restaurant: ['wood']
+  restaurant: ['wood'],
+  /* V2.10 深层地点材料池 */
+  pump: ['oldCloth', 'pipe', 'weaponParts'],
+  filter: ['weaponParts', 'pipe'],
+  shelter: ['oldCloth', 'pipe'],
+  corridor: ['weaponParts', 'pipe', 'scrap'],
+  quarantine: ['oldCloth', 'pipe', 'weaponParts'],
+  hub: ['weaponParts', 'pipe'],
+  pier: ['weaponParts', 'wood'],
+  dock: ['weaponParts', 'scrap', 'wood'],
+  tide: ['weaponParts', 'oldCloth']
 });
 
 /* ============================================================
@@ -148,7 +159,12 @@ export const ATTR_DESCS = Object.freeze({
 export const ATTR_DEFAULTS = Object.freeze({
   scav: { con: 5, str: 5, agi: 6, per: 5 },
   deserter: { con: 6, str: 7, agi: 4, per: 4 },
-  medic: { con: 5, str: 4, agi: 5, per: 7 }
+  medic: { con: 5, str: 4, agi: 5, per: 7 },
+  /* V2.10 新四出身（D1–D4 最终日解锁） */
+  waterworker: { con: 5, str: 4, agi: 6, per: 6 },
+  rustrunner: { con: 6, str: 6, agi: 5, per: 4 },
+  surveyor: { con: 4, str: 4, agi: 6, per: 7 },
+  nightwalker: { con: 6, str: 5, agi: 6, per: 4 }
 });
 
 /** 派生概率上限（V2.5 §4.4） */
@@ -157,7 +173,8 @@ export const ATTR_CAPS = Object.freeze({
 });
 
 /** 一局可获得属性点总数（第 2–7 日每晨 1 点） */
-export const ATTR_POINTS_TOTAL = 6;
+/* V2.10：D1–D30 最多 29 点（第 2 日清晨起每日 1 点） */
+export const ATTR_POINTS_TOTAL = 29;
 
 /* ============================================================
    四件护甲（V2.5 §3）
@@ -205,10 +222,10 @@ export const OLD_CLOTH_LOCS = Object.freeze(['residential', 'school', 'apartment
    - 等级闪避独立配置在 LEVEL_DODGE，不写在单个敌人上
    - 攻击为固定整数；首领（奇美拉 / 变异奇美拉）用 skills 按权重每轮抽意图
    ============================================================ */
-export const LEVEL_DODGE = Object.freeze({ 1: 0.08, 2: 0.12, 3: 0.16, 4: 0.20, 5: 0.25 });
+export const LEVEL_DODGE = Object.freeze({ 1: 0.08, 2: 0.12, 3: 0.16, 4: 0.20, 5: 0.25, 6: 0.28, 7: 0.30, 8: 0.32, 9: 0.34, 10: 0.36 });
 
 export const FAMILY_LABELS = Object.freeze({
-  rat: '鼠类', roach: '虫类', raider: '掠夺者', mutant: '变种人', chimera: '奇美拉类'
+  rat: '鼠类', roach: '虫类', dog: '犬类', raider: '掠夺者', mutant: '变种人', chimera: '奇美拉类'
 });
 
 /** 攻击类型展示名 */
@@ -235,6 +252,17 @@ const E = (id, name, level, family, hp, atk, attackType, attackLabel, initiative
   blueprintChance: BLUEPRINT_CHANCE[family] || 0,
   trait, text,
   ...extra
+});
+
+
+/** V2.10：首周犬类 / 拾荒者与深层 Lv6–Lv10 的数值唯一来源为 v10-data.js，此处只套用默认字段 */
+const fromRaw = (raw, weight) => E(raw.id, raw.name, raw.level, raw.family, raw.hp, raw.atk, raw.attackType, raw.attackLabel, raw.initiative, weight, raw.trait, raw.text, {
+  ...(raw.threat ? { threat: raw.threat } : {}),
+  ...(raw.drops ? { drops: raw.drops } : {}),
+  ...(raw.partsChance !== undefined ? { partsChance: raw.partsChance } : {}),
+  ...(raw.blueprintChance !== undefined ? { blueprintChance: raw.blueprintChance } : {}),
+  ...(raw.boss ? { boss: true } : {}),
+  ...(raw.skills ? { skills: raw.skills } : {})
 });
 
 export const ENEMIES = Object.freeze({
@@ -297,25 +325,46 @@ export const ENEMIES = Object.freeze({
         { id: 'frenzyClaw', name: '狂乱双爪', type: 'melee', damage: 19, weight: 25, canBlock: true, canCounter: true, armorRule: 'normal', hits: 2 }
       ]
     })
+,
+    /* ---- V2.10：首周犬类 / 拾荒者（Lv1/Lv2 池修订） + 深层敌人 Lv6–Lv10（数值见 v10-data.js / tools/sim-v210.mjs） ---- */
+  dog1: fromRaw(FIRST_RAW.dog1, 20),
+  dog2: fromRaw(FIRST_RAW.dog2, 15),
+  scav2: fromRaw(FIRST_RAW.scav2, 15),
+  giantRat6: fromRaw(DEEP_RAW.giantRat6, 50),
+  shellBug6: fromRaw(DEEP_RAW.shellBug6, 50),
+  pumpGuard7: fromRaw(DEEP_RAW.pumpGuard7, 45),
+  saltMutant7: fromRaw(DEEP_RAW.saltMutant7, 55),
+  corridorBeetle8: fromRaw(DEEP_RAW.corridorBeetle8, 55),
+  corridorChimera8: fromRaw(DEEP_RAW.corridorChimera8, 45),
+  hubGunner9: fromRaw(DEEP_RAW.hubGunner9, 55),
+  hubPriest9: fromRaw(DEEP_RAW.hubPriest9, 45),
+  nightRat10: fromRaw(DEEP_RAW.nightRat10, 50),
+  tideMother10: fromRaw(DEEP_RAW.tideMother10, 50)
 });
 
-/** 各危险度遭遇池（危险 1–5 固定使用 Lv1–Lv5；纵向合计 100%，V2.6 §3.1） */
-export const ENEMY_POOLS = Object.freeze(
-  [1, 2, 3, 4, 5].reduce((acc, lv) => {
-    acc[lv] = Object.fromEntries(Object.values(ENEMIES).filter(e => e.level === lv).map(e => [e.id, e.weight]));
-    return acc;
-  }, {})
-);
+/** 各危险度遭遇池（V2.10：Lv1/Lv2 犬类+拾荒者修订；Lv3–Lv5 V2.6；Lv6–Lv10 深层校准） */
+export const ENEMY_POOLS = Object.freeze({
+  1: { rat1: 45, roach1: 35, dog1: 20 },
+  2: { rat2: 40, roach2: 30, dog2: 15, scav2: 15 },
+  3: { rat3: 10, roach3: 10, raider3: 45, mutant3: 35 },
+  4: { rat4: 10, roach4: 10, raider4: 35, mutant4: 25, chimera4: 20 },
+  5: { rat5: 10, roach5: 10, raider5: 25, mutant5: 25, chimera5: 30 },
+  6: { giantRat6: 50, shellBug6: 50 },
+  7: { pumpGuard7: 45, saltMutant7: 55 },
+  8: { corridorBeetle8: 55, corridorChimera8: 45 },
+  9: { hubGunner9: 55, hubPriest9: 45 },
+  10: { nightRat10: 50, tideMother10: 50 }
+});
 
 /** 遭遇概率 = 10% + 危险度 × 3%（V2.2 保留，V2.6 §3.1 明确不变） */
 export function encounterChance(danger) {
-  const d = Math.max(1, Math.min(5, Math.floor(Number(danger) || 1)));
+  const d = Math.max(1, Math.min(10, Math.floor(Number(danger) || 1)));
   return Math.min(1, Math.max(0, 0.10 + d * 0.03));
 }
 
 /** 撤退成功率 = 65% − 5% × 危险度（V2.2 保留） */
 export function retreatChance(danger) {
-  const d = Math.max(1, Math.min(5, Math.floor(Number(danger) || 1)));
+  const d = Math.max(1, Math.min(10, Math.floor(Number(danger) || 1)));
   return Math.max(0, Math.min(1, 0.65 - 0.05 * d));
 }
 

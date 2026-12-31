@@ -30,16 +30,28 @@ function tapBind(game, name) {
 
 /** play 模式下按 act 点击真实按钮（必要时先滚动内容区，使用 GameCanvasUI 生成的 rect） */
 function tapAct(game, act) {
-  let btn = game.uiState.buttons.find(b => b.act === act && !b.disabled);
-  assert.ok(btn, `按钮 ${act} 不存在或禁用`);
+  const find = () => game.uiState.buttons.find(b => b.act === act && !b.disabled);
+  let btn = find();
+  assert.ok(btn, `按钮 ${act}${typeof pointId === 'string' ? '/' + pointId : ''} 不存在或禁用`);
   const r = game.adapt;
   const cr = game.uiState.contentRect;
-  if (btn.layer === 'content') {
+  const mr = game.uiState.modalRect;
+  if (btn.layer === 'content' && cr) {
     const origY = btn.y + game.uiState.scrollY;
     const delta = origY + btn.h / 2 - (cr.y + cr.h / 2);
     if (Math.abs(delta) > 4) {
       game.handleDrag(-delta * r.k);
-      btn = game.uiState.buttons.find(b => b.act === act && !b.disabled);
+      btn = find();
+    }
+  } else if (btn.layer === 'modal' && mr) {
+    const max = game.uiState.modalScrollMax || 0;
+    if (max > 0 && (btn.y < mr.y || btn.y + btn.h > mr.y + mr.h)) {
+      const cur = game.uiState.modalScrollY || 0;
+      const want = Math.max(0, Math.min(max, cur + (btn.y + btn.h / 2) - (mr.y + mr.h / 2)));
+      if (Math.abs(want - cur) > 1) {
+        game.handleDrag(-(want - cur) * r.k);
+        btn = find();
+      }
     }
   }
   const hit = game.handleTap(r.ox + (btn.x + btn.w / 2) * r.k, game.safeArea.top + (btn.y + btn.h / 2) * r.k);
@@ -71,7 +83,10 @@ test('起始三界面 → 确认出身自动进入完整玩法模式（初始状
   assert.equal(game.state.scene, 'origin');
   tapBind(game, 'bind:originScavenger');
   tapBind(game, 'bind:originConfirmBtn');
-  assert.equal(game.play, true, '确认出身后应进入完整玩法画布');
+  assert.equal(game.play, true, '确认出身后应进入完整玩法画布（V2.10：先进整备屏）');
+  assert.ok(game.uiState.prep && game.uiState.prep.origin === 'scav', '应进入开局整备屏');
+  tapAct(game, 'prepStart');
+  assert.equal(game.uiState.prep, null, '出发后退出整备屏');
   assert.equal(game.ctx.calls.texts.length > 0, true, '玩法画布必须绘制文字');
   const st = game.engineState || null;
   assert.ok(st);

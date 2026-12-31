@@ -204,11 +204,17 @@ export function armorCraftStatus(s, armorId) {
   const a = ARMORS[armorId];
   if (!s) return { ok: false, reason: '无状态' };
   if (!a || !ARMOR_CRAFTABLE.includes(armorId)) return { ok: false, reason: '不可制作', invalid: true };
-  if (!s.modules || !s.modules.bench) return { ok: false, reason: '先建造工作台', needBench: true };
   if (ownsArmor(s, armorId)) return { ok: false, reason: '已拥有', owned: true };
-  const lack = armorRecipeRows(s, armorId).filter(r => !r.enough);
-  if (lack.length) return { ok: false, reason: '材料不足：' + lack.map(r => `${r.label}差 ${r.gap}`).join('、'), missing: true };
-  return { ok: true, reason: '', rows: armorRecipeRows(s, armorId) };
+  /* V2.10 软限制：没有工作台可简易合成（原配方外废铁 ×3、木头 ×1） */
+  const soft = !s.modules || !s.modules.bench;
+  const rows = armorRecipeRows(s, armorId).map(r => r.key === 'scrap'
+    ? { ...r, need: r.need + (soft ? 3 : 0), enough: (r.have) >= r.need + (soft ? 3 : 0), gap: Math.max(0, r.need + (soft ? 3 : 0) - r.have) }
+    : r.key === 'wood'
+      ? { ...r, need: r.need + (soft ? 1 : 0), enough: (r.have) >= r.need + (soft ? 1 : 0), gap: Math.max(0, r.need + (soft ? 1 : 0) - r.have) }
+      : r);
+  const lack = rows.filter(r => !r.enough);
+  if (lack.length) return { ok: false, reason: '材料不足：' + lack.map(r => `${r.label}差 ${r.gap}`).join('、'), missing: true, soft, rows };
+  return { ok: true, reason: '', rows, soft };
 }
 
 export function armorCraftList(s = st()) {
@@ -217,7 +223,8 @@ export function armorCraftList(s = st()) {
     return {
       id, name: a.name, line: armorLine(a), source: a.source,
       status: armorCraftStatus(s, id),
-      recipe: armorRecipeText(s, id)
+      recipe: armorRecipeText(s, id),
+      soft: !(s.modules && s.modules.bench)
     };
   });
 }
@@ -229,6 +236,7 @@ export function craftArmor(armorId) {
   const a = ARMORS[armorId];
   const fx = {};
   for (const k of Object.keys(a.craft)) fx[k] = -a.craft[k];
+  if (status.soft) { fx.scrap = (fx.scrap || 0) - 3; fx.wood = (fx.wood || 0) - 1; }
   E.applyEffects(fx);
   if (!Array.isArray(s.armors)) s.armors = [];
   s.armors.push(armorId);
@@ -422,8 +430,8 @@ export function previewIncoming(s, intent) {
    遭遇与战斗流程
    ============================================================ */
 export function rollEnemy(danger) {
-  const d = Math.max(1, Math.min(5, Math.floor(Number(danger) || 1)));
-  const pool = ENEMY_POOLS[d];
+  const d = Math.max(1, Math.min(10, Math.floor(Number(danger) || 1)));
+  const pool = ENEMY_POOLS[d] || ENEMY_POOLS[5];
   const ids = Object.keys(pool);
   const total = ids.reduce((n, id) => n + pool[id], 0) || 1;
   let r = Math.random() * total;
@@ -446,18 +454,20 @@ function startRound(s, cb) {
   pushLog(cb, `第 ${cb.round} 回合：${def.name}意图「${intentText(cb.intent, def)}」；你${cb.roundFirst === 'enemy' ? '比它慢，它先行动' : '先手'}。`);
 }
 
-export function startCombat(danger, enemyId = null) {
+export function startCombat(danger, enemyId = null, opts = {}) {
   const s = st();
   if (!s || s.over || s.combat) return false;
   const id = enemyId || rollEnemy(danger);
   const def = ENEMIES[id];
   if (!def) return false;
-  const d = Math.max(1, Math.min(5, Math.floor(Number(danger) || 1)));
+  const d = Math.max(1, Math.min(10, Math.floor(Number(danger) || 1)));
   s.combat = {
     enemyId: id, danger: d,
     enemyHp: def.hp, maxHp: def.hp,
     stage: 'fight', round: 1,
     intent: null, playerActed: false, enemyActed: false, roundFirst: 'player',
+    context: opts && typeof opts === 'object' ? { ...opts } : {},
+    stopBleedUsed: false,
     log: [def.text], loot: []
   };
   E.addLog(`随机遭遇：${def.name}（Lv${def.level} · 危险度 ${d}）。`, 'warn');
@@ -505,6 +515,7 @@ function finishVictory(s, cb) {
   cb.enemyHp = 0;
   pushLog(cb, `${def.name}倒下了。`);
   E.addLog(`击败「${def.name}」，战利品：${cb.loot.join('、') || '一点碎屑'}。`, 'good');
+  if (E.noteCombatVictory) E.noteCombatVictory(def, cb, s);
   E.saveGame();
   return { ok: true, victory: true };
 }
@@ -664,10 +675,27 @@ export function combatRetreat() {
   return { ok: true, success: false };
 }
 
+/** V2.10 软限制：战斗中无治疗品时撕衣摆应急止血（每场 1 次，恢复 4 HP，随后敌方立即行动） */
+export function combatStopBleed() {
+  const s = st();
+  const cb = s && s.combat;
+  if (!s || !cb || cb.stage !== 'fight') return { ok: false, reason: '当前不在战斗中' };
+  if (cb.playerActed) return { ok: false, reason: '本回合你已经行动过了' };
+  if (cb.stopBleedUsed) return { ok: false, reason: '每场战斗只能应急止血一次' };
+  if (s.hp >= s.maxHp) return { ok: false, reason: '生命已满' };
+  E.applyEffects({ hp: 4 });
+  cb.stopBleedUsed = true;
+  pushLog(cb, '你撕下一截衣摆裹住伤口，恢复 4 点生命（应急止血，消耗本轮行动）。');
+  afterPlayerAction(s, cb);
+  E.saveGame();
+  return { ok: true, heal: 4 };
+}
+
 export function closeCombat() {
   const s = st();
   if (!s || !s.combat) return false;
   if (s.combat.stage === 'fight') return false; // 战斗中不可关闭（防止无成本逃战）
+  if (E.onCombatClosed) E.onCombatClosed(s, s.combat);
   s.combat = null;
   E.saveGame();
   return true;
@@ -729,7 +757,12 @@ export function combatView(s = st()) {
     attackReason,
     canMed: fighting && !medReason, medReason, medCount: med, medHeal: 30 + ((E.getOrigin(s).bonus || {}).heal || 0),
     canBandage: fighting && !bandageReason, bandageReason, bandageCount: bandage, bandageHeal: bandageHealAmount(s),
-    retreatChance: retreatChance(cb.danger), canRetreat: fighting
+    retreatChance: retreatChance(cb.danger), canRetreat: fighting,
+    stopBleedUsed: Boolean(cb.stopBleedUsed),
+    stopBleedHeal: 4,
+    canStopBleed: fighting && !cb.playerActed && !cb.stopBleedUsed && s.hp < s.maxHp,
+    stopBleedReason: cb.stopBleedUsed ? '本场已用过' : (s.hp >= s.maxHp ? '生命已满' : ''),
+    context: cb.context || {}
   };
 }
 
