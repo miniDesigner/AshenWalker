@@ -965,7 +965,7 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
       "流放深度 D1–D4：D1 第 7 日、D2 第 14 日、D3 第 21 日、D4 第 30 日；第 7/14/21 夜自动续行不提前结算，撑过当前层最终日才结算并解锁下一深度（与新出身）。D2 起每晨 +1 属性点（共 29 点）。",
       "四层 23 个地点 228 常规探索点（深层 18 剧情 + 101 资源）：地表旧城 14 地点 · 深井层 3 地点 · 回廊层 3 地点 · 长夜层 3 地点。从第 1 日起全部可进；地图选地点点「前往」先弹居中确认弹窗（显示消耗，取消不扣资源），确认后才进入出发准备。深层为高威胁区，首次前往的确认弹窗会额外显示高威胁警告（同层本局只警告一次），不是门票；全清后仍可进入但无新点、无奖励。B4 帮派营地另含黑市商人。",
       "出发准备：从地图点「前往」后选武器（1 把，可空手）与护甲（不占道具格，可选无甲），再选最多 3 件随身道具（口粮 / 净水 / 急救包 / 绷带）。出发时从仓库扣入行囊，野外只读行囊，回营自动归库；9mm 为全局弹药池。",
-      "开局整备分两步：第 1 步选流放深度（1–4 层），顶部一行是当前出身摘要，需要改时点「更换」进入出身选择层（7 名：初始拾荒客 / 逃兵 / 赤脚医生；水站工 D1、铁锈帮逃徒 D2、测绘员 D3、长夜行者 D4 最终日成功后解锁）；第 2 步选整备协议（R2/R3/R4 解锁，整备位 R1 1 位、R5 2 位、R7 3 位；出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断）后出发。",
+      "开局整备分两步：第 1 步在同一页选择流放深度（1–4 层）与整备协议（R2/R3/R4 解锁，整备位 R1 1 位、R5 2 位、R7 3 位；出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断），顶部一行是当前出身摘要，需要改时点「更换」进入出身选择层（7 名：初始拾荒客 / 逃兵 / 赤脚医生；水站工 D1、铁锈帮逃徒 D2、测绘员 D3、长夜行者 D4 最终日成功后解锁）；第 2 步进入出发页面，显示深度、出身、协议与初始物资的出发摘要，点「确认出发」后进入第 1 日。",
       "随机遭遇：每完成一个点位按地点危险度掷遭遇（10% + 危险度×3%），Lv1–Lv10 共 31 个具名敌人（Lv1–Lv5 地表 21 个 + Lv6–Lv10 深层 10 个）；闪避随等级 8%–36%。",
       "四维属性：体质（每点 +1 生命上限、+1 护甲）、力量（每点 +1 近战，格挡率 5% + 力量×2%，上限 40%）、敏捷（先手 = 敏捷 + 护甲修正，闪避与反击 5% + 敏捷×2%，上限 35% / 30%）、感知（每点 +1 远程，暴击 / 爆头 5% + 感知×2%，上限 35%）。第 2 日起每晨 +1 点（总计 29 点），只能在白昼营地分配。",
       "护甲：总护甲值 = 护甲装备值 + 体质。布甲（+2）、废料甲（+4，先手 −2）可缝制；合金甲（+8，先手 −3，D2 药物实验室首次完成）与军用防弹衣（+6，先手 −1，远程最终伤害额外 −2 最低 1，D1 军械库门口首次完成）不可制作、不可买卖。",
@@ -1349,14 +1349,14 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
     return p && V10.protocolUnlocked(p, arch);
   });
 
-  /* V2.10 流程修正：整备屏拆为两步向导（第 1 步 深度 / 第 2 步 协议），出身只在独立的选择层出现 */
+  /* V2.10 流程修正二轮：第 1 步同屏选深度 + 协议，第 2 步进入出发页面（摘要 + 确认出发）；出身只在独立的选择层出现 */
   const picker = Boolean(prep.picker);
-  const step = prep.step === 'protocol' ? 'protocol' : 'depth';
+  const step = prep.step === 'depart' ? 'depart' : 'setup';
   const o = ORIGINS[prep.origin];
   const dep = V10.DEPTHS[prep.depth];
 
-  text(ctx, picker ? '更换出身 · CHANGE ORIGIN' : `出发前整备 · 第 ${step === 'depth' ? '1' : '2'} / 2 步`, 14, 12, VW - 28, 10, T.amber, { mono: true, tight: true });
-  text(ctx, picker ? '更换出身' : step === 'depth' ? '选择流放深度' : '选择整备协议', 14, 26, VW - 28, 18, T.text, { weight: 'bold', tight: true });
+  text(ctx, picker ? '更换出身 · CHANGE ORIGIN' : step === 'setup' ? '出发前整备 · 第 1 / 2 步 · 深度与协议' : '出发前整备 · 第 2 / 2 步 · 确认出发', 14, 12, VW - 28, 10, T.amber, { mono: true, tight: true });
+  text(ctx, picker ? '更换出身' : step === 'setup' ? '选择深度与整备协议' : '出发确认', 14, 26, VW - 28, 18, T.text, { weight: 'bold', tight: true });
   text(ctx, `${av.rank.label} ${av.rank.title} · 档案值 ${av.xp} · 整备位 ${slots}`, 14, 52, VW - 28, 10, T.muted, { mono: true, tight: true, maxLines: 1 });
 
   const bodyTop = 72;
@@ -1395,8 +1395,8 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
       buttons.push({ act: 'prepOrigin', originId: id, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
       ly += h + 6;
     }
-  } else if (step === 'depth') {
-    /* ---------- 第 1 步：流放深度（+ 出身摘要行） ---------- */
+  } else if (step === 'setup') {
+    /* ---------- 第 1 步：流放深度 + 整备协议（同屏选择，顶部为出身摘要） ---------- */
     const a = (o && o.attrs) || ATTR_DEFAULTS[prep.origin] || { con: 5, str: 5, agi: 6, per: 5 };
     const cardH = 54;
     fillRound(ctx, px, ly, cw, cardH, 6, 'rgba(255,255,255,0.04)');
@@ -1408,8 +1408,8 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
     buttons.push({ act: 'prepOriginOpen', x: px, y: ly - sc, w: cw, h: cardH, disabled: false, layer: 'prep' });
     ly += cardH + 10;
 
-    text(ctx, '前一层最终日成功后解锁下一层；第 7 / 14 / 21 夜自动续行，不在中途结算', px, ly, cw, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
-    ly += 20;
+    text(ctx, '流放深度 · 前一层最终日成功后解锁下一层；第 7 / 14 / 21 夜自动续行，不在中途结算', px, ly, cw, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
+    ly += 22;
     for (const d of V10.DEPTH_ORDER) {
       const d2 = V10.DEPTHS[d];
       const unlocked = V10.depthUnlocked(d, arch);
@@ -1425,12 +1425,8 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
       buttons.push({ act: 'prepDepth', depth: d, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
       ly += h + 6;
     }
-  } else {
-    /* ---------- 第 2 步：整备协议 + 出发摘要 ---------- */
-    fillRound(ctx, px, ly, cw, 34, 6, T.panel2);
-    strokeRound(ctx, px, ly, cw, 34, 6, T.line, 1);
-    text(ctx, `${dep.key} ${dep.name} · ${dep.finalDay} 日 · 最终夜 ${dep.bossName} · 出身 ${o ? o.name : ''}`, px + 10, ly + 8, cw - 20, 10.5, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
-    ly += 34 + 8;
+
+    ly += 6;
     text(ctx, `整备协议（可选）· 已选 ${prep.protocols.length}/${slots} · 整备位 R1:1 / R5:2 / R7:3`, px, ly, cw, 10, T.muted, { tight: true, maxLines: 1 });
     ly += 18;
     for (const p of av.protocols) {
@@ -1444,24 +1440,58 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
       buttons.push({ act: 'prepProtocol', pid: p.id, x: px, y: ly - sc, w: cw, h, disabled: false, layer: 'prep' });
       ly += h + 5;
     }
-    ly += 5;
+    ly += 2;
+    text(ctx, '协议先扣成本再叠加效果；点「下一步」查看出发摘要并确认出发。', px, ly, cw, 9.5, T.dim, { tight: true, lineHeight: 13, maxLines: 2 });
+    ly += 20;
+  } else {
+    /* ---------- 第 2 步：出发页面（出发摘要 + 确认出发） ---------- */
+    fillRound(ctx, px, ly, cw, 46, 6, 'rgba(255,191,102,0.10)');
+    strokeRound(ctx, px, ly, cw, 46, 6, T.amber, 1);
+    text(ctx, `${dep.key} ${dep.name} · ${dep.finalDay} 日`, px + 10, ly + 6, cw - 20, 12.5, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
+    text(ctx, `最终夜 ${dep.bossName}（战力 ${dep.bossPower}）· 开局第 1 日`, px + 10, ly + 25, cw - 20, 9.5, T.muted, { tight: true, maxLines: 1 });
+    ly += 46 + 8;
+
+    if (o) {
+      const a = o.attrs || ATTR_DEFAULTS[prep.origin] || { con: 5, str: 5, agi: 6, per: 5 };
+      fillRound(ctx, px, ly, cw, 62, 6, 'rgba(255,255,255,0.04)');
+      strokeRound(ctx, px, ly, cw, 62, 6, T.line, 1);
+      text(ctx, `出身 · ${o.name}`, px + 10, ly + 6, cw - 20, 11.5, T.text, { weight: 'bold', tight: true, maxLines: 1 });
+      text(ctx, `体${a.con} 力${a.str} 敏${a.agi} 感${a.per} · 生命 ${o.hp + a.con} · 被动 ${o.perkName}`, px + 10, ly + 24, cw - 20, 9.5, T.muted, { tight: true, maxLines: 1 });
+      text(ctx, `${o.perkDesc}`, px + 10, ly + 41, cw - 20, 8.5, T.dim, { tight: true, maxLines: 1 });
+      ly += 62 + 8;
+    }
+
+    const picked = prep.protocols.map(pid => V10.PROTOCOLS[pid]).filter(Boolean);
+    const listH = 28 + Math.max(1, picked.length) * 30;
+    fillRound(ctx, px, ly, cw, listH, 6, 'rgba(255,255,255,0.04)');
+    strokeRound(ctx, px, ly, cw, listH, 6, T.line, 1);
+    text(ctx, `整备协议 · 已选 ${picked.length}/${slots}`, px + 10, ly + 7, cw - 20, 11, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
+    if (!picked.length) {
+      text(ctx, '未选协议（可在上一步点「返回修改」选择）', px + 10, ly + 30, cw - 20, 9.5, T.dim, { tight: true, maxLines: 1 });
+    } else {
+      let py = ly + 28;
+      for (const pr of picked) {
+        text(ctx, `· ${pr.name}（${pr.costDesc}）`, px + 10, py, cw - 20, 10, T.text, { weight: 'bold', tight: true, maxLines: 1 });
+        text(ctx, pr.desc, px + 10, py + 13, cw - 20, 8.5, T.muted, { tight: true, maxLines: 1 });
+        py += 30;
+      }
+    }
+    ly += listH + 8;
+
     if (o) {
       const kit = { ...(o.kit || {}) };
-      for (const pid of prep.protocols) {
-        const pr = V10.PROTOCOLS[pid];
-        if (!pr) continue;
+      for (const pr of picked) {
         for (const k of Object.keys(pr.cost || {})) kit[k] = Math.max(0, (kit[k] || 0) - pr.cost[k]);
         for (const k of Object.keys(pr.fx || {})) {
           if (k === 'oldCloth') continue;
           kit[k] = Math.min(k === 'water' ? 9 : k === 'ammo' ? 30 : 9, (kit[k] || 0) + pr.fx[k]);
         }
       }
-      const a = o.attrs || ATTR_DEFAULTS[prep.origin] || { con: 5, str: 5, agi: 6, per: 5 };
       fillRound(ctx, px, ly, cw, 76, 6, T.panel2);
       strokeRound(ctx, px, ly, cw, 76, 6, T.line, 1);
       text(ctx, '出发摘要 · 初始物资（协议成本已扣除）', px + 10, ly + 7, cw - 20, 10.5, T.amber, { weight: 'bold', tight: true, maxLines: 1 });
       text(ctx, `口粮 ${kit.food || 0} · 净水 ${kit.water || 0} · 急救包 ${kit.med || 0} · 9mm ${kit.ammo || 0} · 废铁 ${kit.scrap || 0} · 元件 ${kit.parts || 0} · 瓶盖 ${kit.caps || 0} · 生锈铁管 / 无甲`, px + 10, ly + 26, cw - 20, 9.5, T.muted, { tight: true, lineHeight: 13, maxLines: 2 });
-      text(ctx, `体${a.con} 力${a.str} 敏${a.agi} 感${a.per} · 生命 ${o.hp + a.con} · 被动 ${o.perkName}：${o.perkDesc}`, px + 10, ly + 50, cw - 20, 8.5, T.dim, { tight: true, maxLines: 1 });
+      text(ctx, '确认出发后立即进入第 1 日白昼营地；每日清晨自动保存。', px + 10, ly + 55, cw - 20, 8.5, T.dim, { tight: true, maxLines: 1 });
       ly += 76 + 4;
     }
   }
@@ -1479,17 +1509,17 @@ export function drawPrep(ctx, view, prep, uiState = {}, capsuleBox = null) {
   ctx.fillRect(0, VH - footerH, VW, 1);
   if (picker) {
     _miniBtn(ctx, buttons, T, 12, fy, VW - 24, 46, { title: '返回整备', hint: '保持当前出身不变', enabled: true, act: 'prepOriginClose', payload: {}, scroll: 0, layer: 'prep' });
-  } else if (step === 'depth') {
+  } else if (step === 'setup') {
     _miniBtn(ctx, buttons, T, 12, fy, 96, 46, { title: '返回', hint: '回到出身选择', enabled: true, act: 'prepBack', payload: {}, scroll: 0, layer: 'prep' });
     _miniBtn(ctx, buttons, T, 116, fy, VW - 128, 46, {
-      title: '下一步 · 整备协议 →',
-      hint: `${dep.key} ${dep.name} · ${dep.finalDay} 日 · 出身 ${o ? o.name : ''}`,
-      enabled: true, primary: true, act: 'prepStep', payload: { step: 'protocol' }, scroll: 0, layer: 'prep'
+      title: '下一步 · 出发确认 →',
+      hint: `${dep.key} ${dep.name} · ${dep.finalDay} 日 · 协议 ${prep.protocols.length}/${slots}`,
+      enabled: true, primary: true, act: 'prepStep', payload: { step: 'depart' }, scroll: 0, layer: 'prep'
     });
   } else {
-    _miniBtn(ctx, buttons, T, 12, fy, 96, 46, { title: '← 上一步', hint: '重选深度', enabled: true, act: 'prepStep', payload: { step: 'depth' }, scroll: 0, layer: 'prep' });
+    _miniBtn(ctx, buttons, T, 12, fy, 96, 46, { title: '← 返回修改', hint: '调整深度 / 协议', enabled: true, act: 'prepStep', payload: { step: 'setup' }, scroll: 0, layer: 'prep' });
     _miniBtn(ctx, buttons, T, 116, fy, VW - 128, 46, {
-      title: `出发 · ${dep.key} ${dep.name} · ${dep.finalDay} 日 →`,
+      title: `确认出发 · ${dep.key} ${dep.name} →`,
       hint: `${o ? o.name : ''} · 协议 ${prep.protocols.length}/${slots} · 进入第 1 日`,
       enabled: true, primary: true, act: 'prepStart', payload: {}, scroll: 0, layer: 'prep'
     });

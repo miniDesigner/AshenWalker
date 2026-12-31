@@ -120,7 +120,7 @@ export function enterPrep(game, originKey = null) {
     origin,
     depth,
     protocols: prev && Array.isArray(prev.protocols) ? prev.protocols.slice() : [],
-    step: 'depth',
+    step: 'setup',
     picker: false
   };
   ui.prepScrollY = 0;
@@ -425,7 +425,8 @@ function dispatchAction(game, btn) {
       return;
     }
     if (act === 'prepStep') {
-      prep.step = btn.step === 'protocol' ? 'protocol' : 'depth';
+      /* 第 1 步 深度+协议 同屏；第 2 步 出发页面（摘要 + 确认出发） */
+      prep.step = btn.step === 'depart' ? 'depart' : 'setup';
       prep.picker = false;
       ui.prepScrollY = 0;
       game.render();
@@ -469,7 +470,7 @@ function dispatchAction(game, btn) {
     }
     if (act === 'prepBack') {
       if (prep.picker) { prep.picker = false; ui.prepScrollY = 0; game.render(); return; }
-      if (prep.step !== 'depth') { prep.step = 'depth'; ui.prepScrollY = 0; game.render(); return; }
+      if (prep.step !== 'setup') { prep.step = 'setup'; ui.prepScrollY = 0; game.render(); return; }
       ui.prep = null;
       game.play = false;
       game.state.scene = 'origin';
