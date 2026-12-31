@@ -14,7 +14,7 @@ export const UI_SPEC = {
     "SOURCE": "connector",
     "flatten": 1,
     "generatedAt": "2026-12-29",
-    "nodeCount": 130,
+    "nodeCount": 161,
     "excludedCount": 26,
     "filterList": [
       "guide:",
@@ -1501,7 +1501,7 @@ export const UI_SPEC = {
         "x": 90,
         "y": 380,
         "w": 1110,
-        "h": 96,
+        "h": 132,
         "constraints": {
           "h": "CENTER",
           "v": "MIN"
@@ -1510,7 +1510,7 @@ export const UI_SPEC = {
         "visible": true,
         "fillHex": "#c8c4bc",
         "fillOpacity": 1,
-        "content": "选择你被赶出灰水城之前的那段过去。它不会替你决定结局，但会一直影响你怎样活过这七天。",
+        "content": "选择你被赶出灰水城之前的那段过去。前 3 名初始可选；水站工 / 铁锈帮逃徒 / 测绘员 / 长夜行者分别在 D1–D4 最终日成功后解锁。它不会替你决定结局，但会一直影响你怎样活下去。",
         "fontSize": 30,
         "fontName": {
           "family": "Noto Sans SC",
@@ -1519,630 +1519,6 @@ export const UI_SPEC = {
         "lineHeight": {
           "value": 48,
           "unit": "PIXELS"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:84",
-        "name": "bind:originScavenger",
-        "type": "INSTANCE",
-        "parentId": "4:74",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 90,
-        "y": 720,
-        "w": 1110,
-        "h": 460,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "cornerRadius": 8,
-        "layout": "none",
-        "fillHex": "#171a1a",
-        "fillOpacity": 1,
-        "textStroke": "#c79c5c",
-        "strokeOpacity": 0.5,
-        "componentProperties": {
-          "Name#4:1": {
-            "type": "TEXT",
-            "value": "拾荒客"
-          },
-          "Accusation#4:2": {
-            "type": "TEXT",
-            "value": "被控「私藏污染源」"
-          },
-          "Quote#4:3": {
-            "type": "TEXT",
-            "value": "「破烂不是垃圾。只是还没找到用它的地方。」"
-          },
-          "Stats#4:4": {
-            "type": "TEXT",
-            "value": "初始生命 100 / 饱食 65 / 水分 65 · 口粮 2、净水 2、急救包 1、9mm 4、废料 3、元件 1、瓶盖 12"
-          },
-          "Passive#4:5": {
-            "type": "TEXT",
-            "value": "被动 · 破烂行家：搜刮结算时，废料额外 +1、瓶盖额外 +20%。"
-          }
-        },
-        "mainComponentId": "4:78"
-      },
-      {
-        "id": "4:84;4:79",
-        "name": "txt:originName",
-        "type": "TEXT",
-        "parentId": "4:84",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 36,
-        "w": 1030,
-        "h": 67,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#f0e6d2",
-        "fillOpacity": 1,
-        "content": "拾荒客",
-        "fontSize": 46,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Bold"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:84;4:80",
-        "name": "txt:originAccusation",
-        "type": "TEXT",
-        "parentId": "4:84",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 110,
-        "w": 1030,
-        "h": 43,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#c89b5b",
-        "fillOpacity": 1,
-        "content": "被控「私藏污染源」",
-        "fontSize": 30,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Medium"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:84;4:81",
-        "name": "txt:originQuote",
-        "type": "TEXT",
-        "parentId": "4:84",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 175,
-        "w": 1030,
-        "h": 43,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#e8d8bc",
-        "fillOpacity": 1,
-        "content": "「破烂不是垃圾。只是还没找到用它的地方。」",
-        "fontSize": 30,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:84;4:82",
-        "name": "txt:originStats",
-        "type": "TEXT",
-        "parentId": "4:84",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 265,
-        "w": 1030,
-        "h": 78,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#c8c4bc",
-        "fillOpacity": 1,
-        "content": "初始生命 100 / 饱食 65 / 水分 65 · 口粮 2、净水 2、急救包 1、9mm 4、废料 3、元件 1、瓶盖 12",
-        "fontSize": 27,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:84;4:83",
-        "name": "txt:originPassive",
-        "type": "TEXT",
-        "parentId": "4:84",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 335,
-        "w": 1030,
-        "h": 39,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#d98a3c",
-        "fillOpacity": 1,
-        "content": "被动 · 破烂行家：搜刮结算时，废料额外 +1、瓶盖额外 +20%。",
-        "fontSize": 27,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:85",
-        "name": "bind:originDeserter",
-        "type": "INSTANCE",
-        "parentId": "4:74",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 90,
-        "y": 1220,
-        "w": 1110,
-        "h": 460,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "cornerRadius": 8,
-        "layout": "none",
-        "fillHex": "#171a1a",
-        "fillOpacity": 1,
-        "textStroke": "#c79c5c",
-        "strokeOpacity": 0.5,
-        "componentProperties": {
-          "Name#4:1": {
-            "type": "TEXT",
-            "value": "逃兵"
-          },
-          "Accusation#4:2": {
-            "type": "TEXT",
-            "value": "被控「临阵脱逃」"
-          },
-          "Quote#4:3": {
-            "type": "TEXT",
-            "value": "「枪比人可靠。至少它不会半夜跑掉。」"
-          },
-          "Stats#4:4": {
-            "type": "TEXT",
-            "value": "初始生命 110 / 饱食 70 / 水分 65 · 口粮 1、净水 1、急救包 2、9mm 10、废料 1、元件 0、瓶盖 6"
-          },
-          "Passive#4:5": {
-            "type": "TEXT",
-            "value": "被动 · 旧军装：营地防御 +4；持枪迎击时战力额外 +2。"
-          }
-        },
-        "mainComponentId": "4:78"
-      },
-      {
-        "id": "4:85;4:79",
-        "name": "txt:originName",
-        "type": "TEXT",
-        "parentId": "4:85",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 36,
-        "w": 1030,
-        "h": 67,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#f0e6d2",
-        "fillOpacity": 1,
-        "content": "逃兵",
-        "fontSize": 46,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Bold"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:85;4:80",
-        "name": "txt:originAccusation",
-        "type": "TEXT",
-        "parentId": "4:85",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 110,
-        "w": 1030,
-        "h": 43,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#c89b5b",
-        "fillOpacity": 1,
-        "content": "被控「临阵脱逃」",
-        "fontSize": 30,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Medium"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:85;4:81",
-        "name": "txt:originQuote",
-        "type": "TEXT",
-        "parentId": "4:85",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 175,
-        "w": 1030,
-        "h": 43,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#e8d8bc",
-        "fillOpacity": 1,
-        "content": "「枪比人可靠。至少它不会半夜跑掉。」",
-        "fontSize": 30,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:85;4:82",
-        "name": "txt:originStats",
-        "type": "TEXT",
-        "parentId": "4:85",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 265,
-        "w": 1030,
-        "h": 78,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#c8c4bc",
-        "fillOpacity": 1,
-        "content": "初始生命 110 / 饱食 70 / 水分 65 · 口粮 1、净水 1、急救包 2、9mm 10、废料 1、元件 0、瓶盖 6",
-        "fontSize": 27,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:85;4:83",
-        "name": "txt:originPassive",
-        "type": "TEXT",
-        "parentId": "4:85",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 335,
-        "w": 1030,
-        "h": 39,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#d98a3c",
-        "fillOpacity": 1,
-        "content": "被动 · 旧军装：营地防御 +4；持枪迎击时战力额外 +2。",
-        "fontSize": 27,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:86",
-        "name": "bind:originDoctor",
-        "type": "INSTANCE",
-        "parentId": "4:74",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 90,
-        "y": 1720,
-        "w": 1110,
-        "h": 460,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "cornerRadius": 8,
-        "layout": "none",
-        "fillHex": "#171a1a",
-        "fillOpacity": 1,
-        "textStroke": "#c79c5c",
-        "strokeOpacity": 0.5,
-        "componentProperties": {
-          "Name#4:1": {
-            "type": "TEXT",
-            "value": "赤脚医生"
-          },
-          "Accusation#4:2": {
-            "type": "TEXT",
-            "value": "被控「污染公共净水」"
-          },
-          "Quote#4:3": {
-            "type": "TEXT",
-            "value": "「我救过很多人。可惜他们大多没撑到下一天。」"
-          },
-          "Stats#4:4": {
-            "type": "TEXT",
-            "value": "初始生命 95/100 · 饱食 75/100 · 水分 70/100 · 口粮 2、净水 3、急救包 3、9mm 2、废料 0、元件 1、瓶盖 18"
-          },
-          "Passive#4:5": {
-            "type": "TEXT",
-            "value": "被动 · 战地手艺：急救包多恢复 15 点生命；白天休整额外恢复 4 点生命。"
-          }
-        },
-        "mainComponentId": "4:78"
-      },
-      {
-        "id": "4:86;4:79",
-        "name": "txt:originName",
-        "type": "TEXT",
-        "parentId": "4:86",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 36,
-        "w": 1030,
-        "h": 67,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#f0e6d2",
-        "fillOpacity": 1,
-        "content": "赤脚医生",
-        "fontSize": 46,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Bold"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:86;4:80",
-        "name": "txt:originAccusation",
-        "type": "TEXT",
-        "parentId": "4:86",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 110,
-        "w": 1030,
-        "h": 43,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#c89b5b",
-        "fillOpacity": 1,
-        "content": "被控「污染公共净水」",
-        "fontSize": 30,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Medium"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:86;4:81",
-        "name": "txt:originQuote",
-        "type": "TEXT",
-        "parentId": "4:86",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 175,
-        "w": 1030,
-        "h": 43,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#e8d8bc",
-        "fillOpacity": 1,
-        "content": "「我救过很多人。可惜他们大多没撑到下一天。」",
-        "fontSize": 30,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:86;4:82",
-        "name": "txt:originStats",
-        "type": "TEXT",
-        "parentId": "4:86",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 265,
-        "w": 1030,
-        "h": 78,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#c8c4bc",
-        "fillOpacity": 1,
-        "content": "初始生命 95/100 · 饱食 75/100 · 水分 70/100 · 口粮 2、净水 3、急救包 3、9mm 2、废料 0、元件 1、瓶盖 18",
-        "fontSize": 27,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
-        },
-        "textAlignHorizontal": "LEFT",
-        "textAlignVertical": "TOP"
-      },
-      {
-        "id": "4:86;4:83",
-        "name": "txt:originPassive",
-        "type": "TEXT",
-        "parentId": "4:86",
-        "screen": "screen:origin",
-        "coordSpace": "component",
-        "safeArea": "local",
-        "x": 40,
-        "y": 335,
-        "w": 1030,
-        "h": 39,
-        "constraints": {
-          "h": "MIN",
-          "v": "MIN"
-        },
-        "opacity": 1,
-        "visible": true,
-        "fillHex": "#d98a3c",
-        "fillOpacity": 1,
-        "content": "被动 · 战地手艺：急救包多恢复 15 点生命；白天休整额外恢复 4 点生命。",
-        "fontSize": 27,
-        "fontName": {
-          "family": "Noto Sans SC",
-          "style": "Regular"
-        },
-        "lineHeight": {
-          "unit": "AUTO"
         },
         "textAlignHorizontal": "LEFT",
         "textAlignVertical": "TOP"
@@ -2201,6 +1577,1532 @@ export const UI_SPEC = {
           "unit": "AUTO"
         },
         "textAlignHorizontal": "CENTER",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:214",
+        "name": "bind:originScavenger",
+        "type": "FRAME",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 40,
+        "y": 548,
+        "w": 1210,
+        "h": 236,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "clipsContent": true,
+        "cornerRadius": 16,
+        "layout": "none",
+        "fillHex": "#2b2116",
+        "fillOpacity": 1,
+        "textStroke": "#ffba66",
+        "strokeOpacity": 1
+      },
+      {
+        "id": "42:215",
+        "name": "txt:originName_scav",
+        "type": "TEXT",
+        "parentId": "42:214",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 12,
+        "w": 700,
+        "h": 60,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#ffba66",
+        "fillOpacity": 1,
+        "content": "拾荒客",
+        "fontSize": 40,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:216",
+        "name": "txt:originState_scav",
+        "type": "TEXT",
+        "parentId": "42:214",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 730,
+        "y": 20,
+        "w": 452,
+        "h": 44,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#ffba66",
+        "fillOpacity": 1,
+        "content": "● 已选",
+        "fontSize": 26,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "RIGHT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:217",
+        "name": "txt:originQuote_scav",
+        "type": "TEXT",
+        "parentId": "42:214",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 76,
+        "w": 1154,
+        "h": 40,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#e8d8bc",
+        "fillOpacity": 1,
+        "content": "「破烂不是垃圾。只是还没找到用它的地方。」",
+        "fontSize": 27,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:218",
+        "name": "txt:originStats_scav",
+        "type": "TEXT",
+        "parentId": "42:214",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 118,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#c8c4bc",
+        "fillOpacity": 1,
+        "content": "生命 100 · 饱食 65 · 水分 65 · 体5 力5 敏6 感5",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:219",
+        "name": "txt:originPassive_scav",
+        "type": "TEXT",
+        "parentId": "42:214",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 154,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#d98a3c",
+        "fillOpacity": 1,
+        "content": "被动 · 破烂行家：搜刮结算时，废料额外 +1、瓶盖额外 +20%。",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:220",
+        "name": "txt:originLock_scav",
+        "type": "TEXT",
+        "parentId": "42:214",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 190,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#6f8371",
+        "fillOpacity": 1,
+        "content": "已解锁 · 初始可选",
+        "fontSize": 22,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:221",
+        "name": "bind:originDeserter",
+        "type": "FRAME",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 40,
+        "y": 796,
+        "w": 1210,
+        "h": 236,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "clipsContent": true,
+        "cornerRadius": 16,
+        "layout": "none",
+        "fillHex": "#141718",
+        "fillOpacity": 1,
+        "textStroke": "#c79c5c",
+        "strokeOpacity": 0.5
+      },
+      {
+        "id": "42:222",
+        "name": "txt:originName_deserter",
+        "type": "TEXT",
+        "parentId": "42:221",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 12,
+        "w": 700,
+        "h": 60,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#f0e6d2",
+        "fillOpacity": 1,
+        "content": "逃兵",
+        "fontSize": 40,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:223",
+        "name": "txt:originState_deserter",
+        "type": "TEXT",
+        "parentId": "42:221",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 730,
+        "y": 20,
+        "w": 452,
+        "h": 44,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#9eaf98",
+        "fillOpacity": 1,
+        "content": "○ 可选",
+        "fontSize": 26,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "RIGHT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:224",
+        "name": "txt:originQuote_deserter",
+        "type": "TEXT",
+        "parentId": "42:221",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 76,
+        "w": 1154,
+        "h": 40,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#e8d8bc",
+        "fillOpacity": 1,
+        "content": "「枪比人可靠。至少它不会半夜跑掉。」",
+        "fontSize": 27,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:225",
+        "name": "txt:originStats_deserter",
+        "type": "TEXT",
+        "parentId": "42:221",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 118,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#c8c4bc",
+        "fillOpacity": 1,
+        "content": "生命 110 · 饱食 70 · 水分 65 · 体6 力7 敏4 感4",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:226",
+        "name": "txt:originPassive_deserter",
+        "type": "TEXT",
+        "parentId": "42:221",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 154,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#d98a3c",
+        "fillOpacity": 1,
+        "content": "被动 · 旧军装：营地防御 +4；持枪迎击时战力额外 +2。",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:227",
+        "name": "txt:originLock_deserter",
+        "type": "TEXT",
+        "parentId": "42:221",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 190,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#6f8371",
+        "fillOpacity": 1,
+        "content": "已解锁 · 初始可选",
+        "fontSize": 22,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:228",
+        "name": "bind:originDoctor",
+        "type": "FRAME",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 40,
+        "y": 1044,
+        "w": 1210,
+        "h": 236,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "clipsContent": true,
+        "cornerRadius": 16,
+        "layout": "none",
+        "fillHex": "#141718",
+        "fillOpacity": 1,
+        "textStroke": "#c79c5c",
+        "strokeOpacity": 0.5
+      },
+      {
+        "id": "42:229",
+        "name": "txt:originName_medic",
+        "type": "TEXT",
+        "parentId": "42:228",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 12,
+        "w": 700,
+        "h": 60,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#f0e6d2",
+        "fillOpacity": 1,
+        "content": "赤脚医生",
+        "fontSize": 40,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:230",
+        "name": "txt:originState_medic",
+        "type": "TEXT",
+        "parentId": "42:228",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 730,
+        "y": 20,
+        "w": 452,
+        "h": 44,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#9eaf98",
+        "fillOpacity": 1,
+        "content": "○ 可选",
+        "fontSize": 26,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "RIGHT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:231",
+        "name": "txt:originQuote_medic",
+        "type": "TEXT",
+        "parentId": "42:228",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 76,
+        "w": 1154,
+        "h": 40,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#e8d8bc",
+        "fillOpacity": 1,
+        "content": "「我救过很多人。可惜他们大多没撑到下一天。」",
+        "fontSize": 27,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:232",
+        "name": "txt:originStats_medic",
+        "type": "TEXT",
+        "parentId": "42:228",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 118,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#c8c4bc",
+        "fillOpacity": 1,
+        "content": "生命 95 · 饱食 75 · 水分 70 · 体5 力4 敏5 感7",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:233",
+        "name": "txt:originPassive_medic",
+        "type": "TEXT",
+        "parentId": "42:228",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 154,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#d98a3c",
+        "fillOpacity": 1,
+        "content": "被动 · 战地手艺：急救包多恢复 15 点生命；白天休整额外恢复 4 点生命。",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:234",
+        "name": "txt:originLock_medic",
+        "type": "TEXT",
+        "parentId": "42:228",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 190,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#6f8371",
+        "fillOpacity": 1,
+        "content": "已解锁 · 初始可选",
+        "fontSize": 22,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:235",
+        "name": "bind:originWaterworker",
+        "type": "FRAME",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 40,
+        "y": 1292,
+        "w": 1210,
+        "h": 236,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "clipsContent": true,
+        "cornerRadius": 16,
+        "layout": "none",
+        "fillHex": "#101214",
+        "fillOpacity": 1,
+        "textStroke": "#4a4d47",
+        "strokeOpacity": 0.5
+      },
+      {
+        "id": "42:236",
+        "name": "txt:originName_waterworker",
+        "type": "TEXT",
+        "parentId": "42:235",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 12,
+        "w": 700,
+        "h": 60,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#6f7a72",
+        "fillOpacity": 1,
+        "content": "水站工",
+        "fontSize": 40,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:237",
+        "name": "txt:originState_waterworker",
+        "type": "TEXT",
+        "parentId": "42:235",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 730,
+        "y": 20,
+        "w": 452,
+        "h": 44,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#a86a52",
+        "fillOpacity": 1,
+        "content": "未解锁",
+        "fontSize": 26,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "RIGHT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:238",
+        "name": "txt:originQuote_waterworker",
+        "type": "TEXT",
+        "parentId": "42:235",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 76,
+        "w": 1154,
+        "h": 40,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#68726b",
+        "fillOpacity": 1,
+        "content": "「城里的水也是人一桶一桶抬上去的。」",
+        "fontSize": 27,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:239",
+        "name": "txt:originStats_waterworker",
+        "type": "TEXT",
+        "parentId": "42:235",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 118,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#626b65",
+        "fillOpacity": 1,
+        "content": "生命 100 · 饱食 70 · 水分 80 · 体5 力4 敏6 感6",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:240",
+        "name": "txt:originPassive_waterworker",
+        "type": "TEXT",
+        "parentId": "42:235",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 154,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#7d6240",
+        "fillOpacity": 1,
+        "content": "被动 · 水站旧习：每次饮用净水额外恢复 5 点水分（35 → 40）。",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:241",
+        "name": "txt:originLock_waterworker",
+        "type": "TEXT",
+        "parentId": "42:235",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 190,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#b07a5e",
+        "fillOpacity": 1,
+        "content": "未解锁：完成 D1 初流最终日后解锁",
+        "fontSize": 22,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:242",
+        "name": "bind:originRustrunner",
+        "type": "FRAME",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 40,
+        "y": 1540,
+        "w": 1210,
+        "h": 236,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "clipsContent": true,
+        "cornerRadius": 16,
+        "layout": "none",
+        "fillHex": "#101214",
+        "fillOpacity": 1,
+        "textStroke": "#4a4d47",
+        "strokeOpacity": 0.5
+      },
+      {
+        "id": "42:243",
+        "name": "txt:originName_rustrunner",
+        "type": "TEXT",
+        "parentId": "42:242",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 12,
+        "w": 700,
+        "h": 60,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#6f7a72",
+        "fillOpacity": 1,
+        "content": "铁锈帮逃徒",
+        "fontSize": 40,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:244",
+        "name": "txt:originState_rustrunner",
+        "type": "TEXT",
+        "parentId": "42:242",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 730,
+        "y": 20,
+        "w": 452,
+        "h": 44,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#a86a52",
+        "fillOpacity": 1,
+        "content": "未解锁",
+        "fontSize": 26,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "RIGHT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:245",
+        "name": "txt:originQuote_rustrunner",
+        "type": "TEXT",
+        "parentId": "42:242",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 76,
+        "w": 1154,
+        "h": 40,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#68726b",
+        "fillOpacity": 1,
+        "content": "「我替他们记了三年账，账本最后记到了我头上。」",
+        "fontSize": 27,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:246",
+        "name": "txt:originStats_rustrunner",
+        "type": "TEXT",
+        "parentId": "42:242",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 118,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#626b65",
+        "fillOpacity": 1,
+        "content": "生命 105 · 饱食 65 · 水分 60 · 体6 力6 敏5 感4",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:247",
+        "name": "txt:originPassive_rustrunner",
+        "type": "TEXT",
+        "parentId": "42:242",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 154,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#7d6240",
+        "fillOpacity": 1,
+        "content": "被动 · 旧账门路：黑市购买口粮、净水、绷带、武器零件时单价 −1（最低 1）。",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:248",
+        "name": "txt:originLock_rustrunner",
+        "type": "TEXT",
+        "parentId": "42:242",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 190,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#b07a5e",
+        "fillOpacity": 1,
+        "content": "未解锁：完成 D2 深井最终日后解锁",
+        "fontSize": 22,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:249",
+        "name": "bind:originSurveyor",
+        "type": "FRAME",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 40,
+        "y": 1788,
+        "w": 1210,
+        "h": 236,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "clipsContent": true,
+        "cornerRadius": 16,
+        "layout": "none",
+        "fillHex": "#101214",
+        "fillOpacity": 1,
+        "textStroke": "#4a4d47",
+        "strokeOpacity": 0.5
+      },
+      {
+        "id": "42:250",
+        "name": "txt:originName_surveyor",
+        "type": "TEXT",
+        "parentId": "42:249",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 12,
+        "w": 700,
+        "h": 60,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#6f7a72",
+        "fillOpacity": 1,
+        "content": "测绘员",
+        "fontSize": 40,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:251",
+        "name": "txt:originState_surveyor",
+        "type": "TEXT",
+        "parentId": "42:249",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 730,
+        "y": 20,
+        "w": 452,
+        "h": 44,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#a86a52",
+        "fillOpacity": 1,
+        "content": "未解锁",
+        "fontSize": 26,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "RIGHT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:252",
+        "name": "txt:originQuote_surveyor",
+        "type": "TEXT",
+        "parentId": "42:249",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 76,
+        "w": 1154,
+        "h": 40,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#68726b",
+        "fillOpacity": 1,
+        "content": "「旧城的每一条管廊，我都量过两遍。」",
+        "fontSize": 27,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:253",
+        "name": "txt:originStats_surveyor",
+        "type": "TEXT",
+        "parentId": "42:249",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 118,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#626b65",
+        "fillOpacity": 1,
+        "content": "生命 100 · 饱食 65 · 水分 70 · 体4 力4 敏6 感7",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:254",
+        "name": "txt:originPassive_surveyor",
+        "type": "TEXT",
+        "parentId": "42:249",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 154,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#7d6240",
+        "fillOpacity": 1,
+        "content": "被动 · 旧测线：首次抵达每个地点时，额外标出 1 个未探明资源点的主资源类型。",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:255",
+        "name": "txt:originLock_surveyor",
+        "type": "TEXT",
+        "parentId": "42:249",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 190,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#b07a5e",
+        "fillOpacity": 1,
+        "content": "未解锁：完成 D3 回廊最终日后解锁",
+        "fontSize": 22,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:256",
+        "name": "bind:originNightwalker",
+        "type": "FRAME",
+        "parentId": "4:74",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 40,
+        "y": 2036,
+        "w": 1210,
+        "h": 236,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "clipsContent": true,
+        "cornerRadius": 16,
+        "layout": "none",
+        "fillHex": "#101214",
+        "fillOpacity": 1,
+        "textStroke": "#4a4d47",
+        "strokeOpacity": 0.5
+      },
+      {
+        "id": "42:257",
+        "name": "txt:originName_nightwalker",
+        "type": "TEXT",
+        "parentId": "42:256",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 12,
+        "w": 700,
+        "h": 60,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#6f7a72",
+        "fillOpacity": 1,
+        "content": "长夜行者",
+        "fontSize": 40,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:258",
+        "name": "txt:originState_nightwalker",
+        "type": "TEXT",
+        "parentId": "42:256",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 730,
+        "y": 20,
+        "w": 452,
+        "h": 44,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#a86a52",
+        "fillOpacity": 1,
+        "content": "未解锁",
+        "fontSize": 26,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Bold"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "RIGHT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:259",
+        "name": "txt:originQuote_nightwalker",
+        "type": "TEXT",
+        "parentId": "42:256",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 76,
+        "w": 1154,
+        "h": 40,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#68726b",
+        "fillOpacity": 1,
+        "content": "「三十个夜晚，我数着潮声过来的。」",
+        "fontSize": 27,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:260",
+        "name": "txt:originStats_nightwalker",
+        "type": "TEXT",
+        "parentId": "42:256",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 118,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#626b65",
+        "fillOpacity": 1,
+        "content": "生命 105 · 饱食 70 · 水分 65 · 体6 力5 敏6 感4",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:261",
+        "name": "txt:originPassive_nightwalker",
+        "type": "TEXT",
+        "parentId": "42:256",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 154,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#7d6240",
+        "fillOpacity": 1,
+        "content": "被动 · 熬过长夜：守夜的生命消耗由 8 降为 4；饱食、水分消耗不变。",
+        "fontSize": 23,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
+        "textAlignVertical": "TOP"
+      },
+      {
+        "id": "42:262",
+        "name": "txt:originLock_nightwalker",
+        "type": "TEXT",
+        "parentId": "42:256",
+        "screen": "screen:origin",
+        "coordSpace": "component",
+        "safeArea": "local",
+        "x": 28,
+        "y": 190,
+        "w": 1154,
+        "h": 34,
+        "constraints": {
+          "h": "MIN",
+          "v": "MIN"
+        },
+        "opacity": 1,
+        "visible": true,
+        "fillHex": "#b07a5e",
+        "fillOpacity": 1,
+        "content": "未解锁：完成 D4 长夜最终日后解锁",
+        "fontSize": 22,
+        "fontName": {
+          "family": "Noto Sans SC",
+          "style": "Regular"
+        },
+        "lineHeight": {
+          "unit": "AUTO"
+        },
+        "textAlignHorizontal": "LEFT",
         "textAlignVertical": "TOP"
       }
     ],
@@ -3772,25 +4674,45 @@ export const UI_SPEC = {
       "screen": "screen:start",
       "type": "INSTANCE"
     },
-    "bind:originScavenger": {
-      "id": "4:84",
-      "screen": "screen:origin",
-      "type": "INSTANCE"
-    },
-    "bind:originDeserter": {
-      "id": "4:85",
-      "screen": "screen:origin",
-      "type": "INSTANCE"
-    },
-    "bind:originDoctor": {
-      "id": "4:86",
-      "screen": "screen:origin",
-      "type": "INSTANCE"
-    },
     "bind:originConfirmBtn": {
       "id": "6:1",
       "screen": "screen:origin",
       "type": "INSTANCE"
+    },
+    "bind:originScavenger": {
+      "id": "42:214",
+      "screen": "screen:origin",
+      "type": "FRAME"
+    },
+    "bind:originDeserter": {
+      "id": "42:221",
+      "screen": "screen:origin",
+      "type": "FRAME"
+    },
+    "bind:originDoctor": {
+      "id": "42:228",
+      "screen": "screen:origin",
+      "type": "FRAME"
+    },
+    "bind:originWaterworker": {
+      "id": "42:235",
+      "screen": "screen:origin",
+      "type": "FRAME"
+    },
+    "bind:originRustrunner": {
+      "id": "42:242",
+      "screen": "screen:origin",
+      "type": "FRAME"
+    },
+    "bind:originSurveyor": {
+      "id": "42:249",
+      "screen": "screen:origin",
+      "type": "FRAME"
+    },
+    "bind:originNightwalker": {
+      "id": "42:256",
+      "screen": "screen:origin",
+      "type": "FRAME"
     },
     "bind:ap": {
       "id": "4:96",

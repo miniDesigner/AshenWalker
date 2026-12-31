@@ -25,8 +25,8 @@
 | 13 | start | 场景与文案 | `SpecRenderer.collect('start')` | spec 驱动全量绘制 | `4:35` + `4:36..4:57` | 见 `ui-spec.json` | content / full | 灰烬行者 / 世界观引言（原 4:58 8+ 已移除，见 D6） | 已接入 | 已确认 |
 | 14 | start | `bind:startBtn` | `SpecRenderer` + `RuntimeState.applyHitToState` | 开始求生按钮，点击进 origin | `4:56 INSTANCE` ← `4:54 C_PrimaryButton` | 265/2120/760/150 | content | 开始求生 | 已接入（运行态标签+命中） | 已确认 |
 | 15 | start | `overlay:briefing` | `SpecRenderer.collect(..., {overlay})` | 生存简报弹窗，scrim 消耗点击 | `4:59`（`scrim:modal` + `panel:briefing`） | 1450/0/1290/2796, `fills:[]` | overlay | 三条生存简报 | 已接入 | 已确认 |
-| 16 | origin | 出身卡 3 张 | `SpecRenderer` + `RuntimeState` | 拾荒客/逃兵/赤脚医生，选中态金色粗描边 + 底色提亮 | `4:84`, `4:85`, `4:86 INSTANCE` ← `4:78 C_OriginCard` | 90/720、1220、1720, 1110/460 | content | componentProperties 5 项绑定（FLATTEN 展开） | 已接入（强选中态） | 已确认 |
-| 16b | origin | `bind:originConfirmBtn` | `SpecRenderer` + `RuntimeState.applyHitToState` | 确认选择按钮：未选提示，选中后进入 camp | `6:1 INSTANCE` + `6:1;4:55` ← `4:54 C_PrimaryButton` | 265/2380/760/150, CENTER/MIN | content | 「确认选择」/「请先选择一段过去」/「确认选择 · 进入灰峡」 | 已接入（D5 闭环） | 已确认 |
+| 16 | origin | 出身卡 7 行（V2.10 全出身） | `SpecRenderer` + `RuntimeState` | 拾荒客 / 逃兵 / 赤脚医生 / 水站工 / 铁锈帮逃徒 / 测绘员 / 长夜行者；每行 姓名 + 状态标签（● 已选 / ○ 可选 / 未解锁）+ 引语 + 生命·饱食·水分·四维 + 被动 + 解锁行；选中金色粗描边 + 底色提亮，未解锁整行压暗并显示解锁条件 | `42:214`..`42:256` 7 个 `bind:origin*` FRAME（子节点 `txt:originName/State/Quote/Stats/Passive/Lock_<id>`） | 40/548..2036, 1210×236 | content | `RuntimeState.ORIGIN_ORDER_UI` 7 名，未解锁点击仅提示、确认后进入整备屏 | 已接入（D18 改稿） | 已确认 |
+| 16b | origin | `bind:originConfirmBtn` | `SpecRenderer` + `RuntimeState.applyHitToState` | 确认选择按钮：未选提示，选中且已解锁后进入 camp 并转整备屏 | `6:1 INSTANCE` + `6:1;4:55` ← `4:54 C_PrimaryButton` | 265/2380/760/150, CENTER/MIN | content | 「请先选择一段过去」/「确认选择 · 进入整备」 | 已接入（D5/D18 闭环） | 已确认 |
 | 17 | camp | `frame:statusBar` + 绑定 | `RuntimeState.overridesFor` | 昼夜/AP/生命/资源运行态注入 | `4:94` + `4:95..4:98` | 0/177/1290/220, STRETCH/MIN | content | 第 01 日 · 白昼 / 行动点 3/3 | 已接入（运行态） | 已确认 |
 | 18 | camp | `frame:campScene` | `SpecRenderer` + `RuntimeState` | 营地火堆/围墙/设施 | `4:99` + `4:100..4:113` | 0/425/1290/1020, STRETCH/MIN | content | 围墙 0/4 段 · 设施未建 | 已接入（运行态） | 已确认 |
 | 19 | camp | `frame:logPanel` | `RuntimeState.overridesFor` | ROVER-7 行动日志（运行时追加） | `4:114` + `4:115..4:119` | 40/1470/1210/840, STRETCH/MIN | content | 开局 3 条 + 出闸记录 | 已接入（运行态） | 已确认 |
@@ -55,6 +55,7 @@
 | D15 | 自查：探索地图列表上下滑动卡顿（真机 touchmove 逐事件同步重绘、逐帧全量文本测量、弹窗下底层舞台重复绘制） | **改代码已闭环**：① `PlayMode.handlePlayDrag` 改为按帧合并（`_scheduleDragRender` 用 `requestAnimationFrame`，`wx.requestAnimationFrame` 兜底，无 rAF 环境同步重绘），`handlePlayTap` 先 `_flushDragRender` 保证命中坐标最新，整备屏 / 战斗 / 黑市 / 地图 / 内容区滚动共用；② `TextLayout.layoutText` 增加断行缓存（`LAYOUT_CACHE` 1200 上限，键=最大行数+行宽+字体+原文，坐标不参与），单帧 `measureText` 4794 → 0；③ 地图主/隐藏页签每帧只汇总一次 23 地点的点位/探明/黑市状态（不再逐卡 4 次 `sitePointsOf`、不再每帧 `archiveView()`），并按可视区裁剪视口外地块与隐藏卡（按钮命中仍全量登记）；④ 战斗与全屏弹窗自带暗幕与不透明面板，`draw()` 直接只绘浮层，地图弹窗单帧 `fillText` 192 → 80 | AI | 2026-12-31 |
 | D16 | 探索地图选择地点的二次确认仍为地图列表底部的内嵌确认块（需滚动才能看到，且只对未确认的深层出现，普通地点直接跳出发准备） | **改代码 + 改稿已闭环**：`PlayMode` 以 `ui.mapConfirm`（当前地点 id）取代 `higherAsk`——`mapGo` 改为先弹确认（不再直接 `modal='depart'`），新增 `mapConfirmCancel` / `mapConfirmGo`（高威胁层首次确认写 `higherAck[grp]` 并 `saveGame`，`higherGo/higherBack` 移除）；地图/页签/选地点/关门/explore 均清空 `mapConfirm`；`mapConfirm` 打开时 `handlePlayDrag` 锁定背景滚动。`GameCanvasUI` 移除 `_drawMapContent` 内嵌确认块，新增 `_drawMapConfirm`：居中弹窗（`panel2` 底 + 高威胁红边 / 普通金边），标题「高威胁区域 · 层名」或「确认前往「地点」？」+ 层级/危险/已探明 + 高威胁敌档与当前生命属性（仅未确认本层时）或普通说明 + 「本次消耗：1 行动点 · 饱食 −X · 水分 −Y」+ 按钮「先回地表 / 仍然进入」（高威胁未确认）或「取消 / 进入准备」；绘制在 modal clip 之后不随滚动，打开时 `buttons` 只留弹窗两键；帮助第 3 条同步弹窗流程 | AI | 2026-12-31 |
 | D17 | 整备向导第 1 步只选深度、第 2 步才选协议，两次翻页才能看完配置；出发摘要在协议页底部，不是独立的出发确认页 | **改代码 + 改稿已闭环**：`prep.step` 改为 `'setup' | 'depart'`——第 1 步同屏「选择深度与整备协议」（出身摘要卡 + 4 深度卡 + 深度规则 + 6 协议卡 + 提示；底部「返回」/「下一步 · 出发确认 →」，`prepStep {step:'depart'}`）；第 2 步「出发确认」页（深度摘要卡 + 出身卡 + 协议摘要卡 + 出发摘要 · 初始物资 + 说明；底部「← 返回修改」`prepStep {step:'setup'}` /「确认出发」`prepStart`）；`prepBack`：选择层 → 出发页 → 同屏选择页 → 出身场景；帮助第 5 条同步；Ardot `screen:prep`（`39:1`）重建为同屏页，`screen:prepProtocol`（`42:30`）改名并重建为 `screen:prepDepart`（id 不变） | AI | 2026-12-31 |
+| D18 | `screen:origin` 出身选择页仍为旧版 3 张卡（拾荒客 / 逃兵 / 赤脚医生），V2.10 新增的 4 名出身（水站工 / 铁锈帮逃徒 / 测绘员 / 长夜行者）与解锁链在入场处看不到 | **改稿 + 改代码已闭环**：Ardot `screen:origin`（`4:74`）删除旧 3 张 `C_OriginCard` 实例，改为 7 行列表（`42:214`..`42:256`，40/548 起，1210×236，间距 12）——每行 姓名 + 状态标签 + 引语 + 生命/饱食/水分/四维 + 被动 + 解锁行（未解锁行压暗），`txt:originDesc` 改写为 7 出身与解锁说明（h=132）；重导 spec（130→161 节点，`export-ui-spec.mjs` 与 `test-phase2-spec` 同步断言）并更新两份快照；`RuntimeState.js` 增 `ORIGIN_ORDER_UI`（7 名页面 key→v10 key 映射）、`INTERACTIVE_BINDINGS` 补 4 个新 `bind:origin*`、`overridesFor` 按 `V10.loadArchive()` 注入每行选中/可选/未解锁态与颜色、`applyHitToState` 拒绝未解锁出身并提示 `尚未解锁：完成 Dx ...最终日后解锁`、确认后保留所选出身（含新 4 名）交 `Game` 转整备屏；`readLastOrigin/rememberOrigin/defaultState` 兼容 7 名与旧 key（scav/medic）；新增 `tests/test-phase3-renderer.mjs` 用例（7 行存在、未解锁不可选且提示、D1 通关后可选并进入整备） | AI | 2026-12-31 |
 
 ## 3. 反代码执行结果
 
@@ -62,9 +63,9 @@
 
 | 改动文件 | 改动内容 | 对应行号 | 验证结果 |
 |----------|----------|----------|----------|
-| `tools/ardot-sync/export-ui-spec.mjs` | 合并全画布几何快照与约束快照，过滤 `guide:*` / `group:safeArea` / `C_*` 子树，导出 130 节点 | 全文 | 156→130（过滤 26），`FLATTEN=1` 通过 |
+| `tools/ardot-sync/export-ui-spec.mjs` | 合并全画布几何快照与约束快照，过滤 `guide:*` / `group:safeArea` / `C_*` 子树，导出 161 节点（D18 出身页 7 行后） | 全文 | 187→161（过滤 26），`FLATTEN=1` 通过 |
 | `tools/ardot-sync/snapshot/full-canvas.jsonl` / `constraints-canvas.jsonl` | 唯一设计文件 `763212787921132` 全画布深读快照（13 根 / 156 节点） | — | 两份快照 id 集合一致 |
-| `src/ui/spec/ui-spec.json` / `ui-spec.js` | 同源 spec 数据，含 4 screens + 2 overlays + bindings + frames；出身卡文案与 `engine.ORIGINS` 对齐 | — | 序列化深比较一致，130 节点 |
+| `src/ui/spec/ui-spec.json` / `ui-spec.js` | 同源 spec 数据，含 4 screens + 2 overlays + bindings + frames；出身选择页为 7 行出身（D18） | — | 序列化深比较一致，161 节点 |
 | Ardot 第 5 页「完整玩法界面」`7:1` | 同步 `screen:play`（HUD / 阶段舞台 6 动作 / 快捷栏 6 入口）+ `overlay:map`（14 地点）/ `log` / `help` / `end` + `group:safeArea`；修正出身卡被动/属性文案 | — | 截图核查 3 张（主屏/地图/结局），修复舞台印章右溢出与标题重复；57/57 测试全绿 |
 | `src/ui/SpecRenderer.js` | `collect` / `hitTest` / `draw` 同源；满宽 STRETCH 贴物理屏宽覆盖组件子层；静态图 alpha=opacity×imageOpacity；`interactiveNames` 白名单 + overlay 分层不穿透 | 全文 | 非基准屏宽断言通过；10 个按钮中心命中即自身 |
 | `src/ui/RuntimeState.js` | 运行态注入优先级（运行时 > 静态占位）与命中转状态；导出 `INTERACTIVE_BINDINGS` | 全文 | 动态 AP / 资源 / 进度断言通过 |
@@ -99,6 +100,7 @@
 | Ardot 第 5 页 `overlay:mapConfirm`（`42:122`，x=22780） | 新增平级弹窗画板：`scrim:modal` + `panel:mapConfirm`（1098×618，居中）+ 高威胁标题/副标题/敌档/说明/消耗 + `bind:mapConfirmCancel`（先回地表）+ `bind:mapConfirmGo`（仍然进入） | — | `CaptureLayout` 仅余 scrim/panel 预期叠放；截图核对无溢出、无重叠 |
 | `src/ui/GameCanvasUI.js`（`drawPrep` 重写）+ `src/game/PlayMode.js`（`prep.step` / `prepStep` / `prepBack`） | 整备二轮：第 1 步深度 + 协议同屏，第 2 步独立出发确认页（出发摘要 + 确认出发）；帮助第 5 条同步 | 全文 | `tests/test-gameplay.mjs` 更新起点流程与「整备屏两步向导」用例（同屏深度/协议、出发页按钮集合、摘要文案、返回逐级回落）→ 全量 **130/130** |
 | Ardot 第 5 页 `screen:prep`（`39:1` 重建）+ `screen:prepDepart`（`42:30` 改名重建，x=20000） | `screen:prep`：第 1 步同屏（出身摘要卡 + 4 深度卡 + 深度规则 + 协议标题 + 6 协议卡 + 底部提示 + `bind:prepBack` / `bind:prepStepDepart`）；`screen:prepDepart`：出发确认（深度摘要卡 + 出身卡 + 协议摘要卡 + 出发摘要 + `bind:prepStepBack` / `bind:prepStart`） | — | `CaptureLayout` 仅余大空区提示；两张截图核对无重叠截断 |
+| Ardot 第 3 页 `screen:origin`（`4:74` 重建）+ `tools/ardot-sync/snapshot/*.jsonl` + `src/ui/spec/*` + `src/ui/RuntimeState.js` | 出身选择页旧 3 卡改为 7 行（`42:214`..`42:256`，每行 6 个文本节点）；`txt:originDesc` 改 7 出身与解锁说明（h=132）；spec 161 节点；`RuntimeState` 增 7 名顺序 / 绑定映射 / v10 解锁态注入 / 未解锁拦截 / 旧 key 兼容 | 全文 | `FLATTEN=1` 导出 161 节点；`tests/test-phase2-spec.mjs` 断言 7 个出身绑定；`tests/test-phase3-renderer.mjs` 新增「出身选择 7 名」用例；全量 **131/131**；截图核对 7 行无重叠截断 |
 
 ## 4. 签字栏
 

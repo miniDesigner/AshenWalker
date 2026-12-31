@@ -13,7 +13,7 @@ test('Phase 2 唯一设计文件与 FLATTEN=1 导出结果', () => {
   assert.equal(UI_SPEC.meta.DESIGN_FILE, '763212787921132');
   assert.equal(UI_SPEC.meta.flatten, 1);
   assert.equal(UI_SPEC.meta.SOURCE, 'connector');
-  assert.equal(UI_SPEC.meta.nodeCount, 130);
+  assert.equal(UI_SPEC.meta.nodeCount, 161);
   assert.equal(UI_SPEC.meta.excludedCount, 26);
   assert.deepEqual(UI_SPEC.meta.screens, ['camp', 'loading', 'origin', 'start']);
   assert.deepEqual(UI_SPEC.meta.overlays, ['briefing', 'settings']);
@@ -28,7 +28,7 @@ test('Phase 2 JSON 与运行时 JS 同源（序列化深比较）', () => {
 
 test('Phase 2 过滤名单与字段实测门禁', () => {
   const all = Object.values(UI_SPEC.screens).flat().concat(Object.values(UI_SPEC.overlays).flat());
-  assert.equal(all.length, 130);
+  assert.equal(all.length, 161);
   for (const n of all) {
     assert.ok(!n.name.startsWith('guide:'), `guide 泄漏: ${n.name}`);
     assert.ok(!n.name.startsWith('group:safeArea'), `安全区容器泄漏: ${n.name}`);
@@ -53,6 +53,8 @@ test('Phase 2 overlay 容器 fills:[]，且与 screen 平级独立', () => {
   assert.equal(UI_SPEC.bindings['bind:ap'].id, '4:96');
   assert.equal(UI_SPEC.frames['frame:navBar'].id, '4:120');
   assert.equal(UI_SPEC.bindings['bind:originConfirmBtn'].id, '6:1');
+  const originCards = Object.keys(UI_SPEC.bindings).filter(n => n.startsWith('bind:origin') && n !== 'bind:originConfirmBtn');
+  assert.equal(originCards.length, 7, '出身选择页应绑定 7 名出身');
   const nav = UI_SPEC.screens.camp.find(n => n.id === '4:120');
   assert.deepEqual(nav.constraints, { h: 'STRETCH', v: 'MAX' });
 });

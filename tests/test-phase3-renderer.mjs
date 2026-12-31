@@ -173,3 +173,53 @@ test('Phase 3 默认预选拾荒客；显式清空选中态时点击确认给出
   assert.match(state.originHint, /请先选择/);
   assert.match(overridesFor(state)['txt:originDesc'].content, /请先选择/);
 });
+
+test('Phase 3 出身选择 7 名：新出身未解锁时提示条件，解锁后可选中并进入整备', async () => {
+  const V10 = await import('../src/game/v10-engine.js');
+  const RS = await import('../src/ui/RuntimeState.js');
+  V10.saveArchive(V10.defaultArchive());
+  const adapt = computeAdapt(375, 812, 44, 0);
+  const state = defaultState();
+  state.scene = 'origin';
+
+  // 7 行出身卡均进入 collect 与命中
+  const entries = renderer.collect('origin', adapt);
+  for (const key of RS.ORIGIN_ORDER_UI) {
+    const bind = `bind:origin${key[0].toUpperCase()}${key.slice(1)}`;
+    assert.ok(entries.some(e => e.node.name === bind), `缺少出身卡 ${bind}`);
+  }
+
+  // 未解锁：水站工点击被消费但不改选中态，提示解锁条件
+  assert.equal(applyHitToState(state, { node: { name: 'bind:originWaterworker' } }), true);
+  assert.equal(state.selectedOrigin, 'scavenger', '未解锁出身不可选中');
+  assert.match(state.originHint, /尚未解锁：完成 D1 初流最终日后解锁/);
+  let ov = overridesFor(state);
+  assert.equal(ov['txt:originState_waterworker'].content, '未解锁');
+  assert.equal(ov['txt:originLock_waterworker'].content, '未解锁：完成 D1 初流最终日后解锁');
+  assert.equal(ov['bind:originWaterworker'].opacity, 0.62);
+  assert.equal(ov['bind:originScavenger'].strokeWidth, 8);
+  assert.match(ov['6:1;4:55'].content, /确认选择 · 进入整备/);
+
+  // 解锁 D1 后：水站工可选、成为选中态
+  const arch = V10.defaultArchive();
+  arch.depth.clearedByDepth[1] = true;
+  V10.saveArchive(arch);
+  const unlockedHit = applyHitToState(state, { node: { name: 'bind:originWaterworker' } });
+  assert.equal(unlockedHit, true);
+  assert.equal(state.selectedOrigin, 'waterworker');
+  assert.equal(state.originHint, '');
+  ov = overridesFor(state);
+  assert.equal(ov['txt:originState_waterworker'].content, '● 已选');
+  assert.equal(ov['txt:originLock_waterworker'].content, '已解锁 · 可直接选择');
+  assert.equal(ov['bind:originWaterworker'].strokeWidth, 8);
+  assert.equal(ov['bind:originWaterworker'].opacity, 1);
+  assert.equal(ov['bind:originScavenger'].strokeWidth, 2);
+
+  // 确认后保留新出身进入轻量状态机 camp（由 Game 转整备屏）
+  assert.equal(applyHitToState(state, { node: { name: 'bind:originConfirmBtn' } }), true);
+  assert.equal(state.scene, 'camp');
+  assert.equal(state.selectedOrigin, 'waterworker');
+
+  V10.saveArchive(V10.defaultArchive());
+  RS.rememberOrigin('scavenger');
+});
