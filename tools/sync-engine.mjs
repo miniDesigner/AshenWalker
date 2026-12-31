@@ -88,7 +88,17 @@ const {
   blueprintCount, craftWeapon, grantPointExtras, rollEnemy, startCombat, rollEncounter,
   combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
   loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY, ownsWeapon, weaponPower, bandageHealAmount,
-  encounterChance, retreatChance
+  encounterChance, retreatChance,
+  /* V2.5 PATCH BEGIN · 属性 / 护甲 / 战斗数值 V2.5+V2.6 */
+  ATTR_KEYS, ATTR_LABELS, ATTR_DESCS, ATTR_DEFAULTS, ATTR_CAPS, ATTR_POINTS_TOTAL,
+  ARMORS, ARMOR_ORDER, ARMOR_CRAFTABLE, ARMOR_BY_POINT, OLD_CLOTH_LOCS, LEVEL_DODGE, FAMILY_LABELS,
+  defaultAttrs, ensureAttrs, attrPointsOf, playerStats, allocAttr, attrView,
+  armorById, ownedArmors, ownsArmor, equippedArmorId, bestOwnedArmor, armorLine, armorChoices,
+  armorRecipeRows, armorRecipeText, armorCraftStatus, armorCraftList, craftArmor, grantArmorAtPoint,
+  enemyDodge, playerHitChance, attackBaseDamage, critDamage, counterBaseDamage,
+  basicAttackIntent, rollBossSkill, intentTypeLabel, intentDamageText, intentText,
+  incomingDamagePerHit, previewIncoming, pct, normalizeSavedCombat
+  /* V2.5 PATCH END */
 } = EXP;
 const {
   merchantPoint, isMerchantPoint, hasMerchant, syncMerchantDay, openMerchant, closeMerchant,
@@ -126,6 +136,16 @@ export {
   combatView, combatAttack, combatHeal, combatRetreat, closeCombat, damageText, weaponLine,
   weaponPower, bandageHealAmount, loadBlueprints, saveBlueprints, PACK_KEYS, BLUEPRINT_KEY,
   encounterChance, retreatChance,
+  /* V2.5 PATCH BEGIN · V2.5 属性 / 护甲 / 18 级怪物 + V2.6 数值 */
+  ATTR_KEYS, ATTR_LABELS, ATTR_DESCS, ATTR_DEFAULTS, ATTR_CAPS, ATTR_POINTS_TOTAL,
+  ARMORS, ARMOR_ORDER, ARMOR_CRAFTABLE, ARMOR_BY_POINT, OLD_CLOTH_LOCS, LEVEL_DODGE, FAMILY_LABELS,
+  defaultAttrs, ensureAttrs, attrPointsOf, playerStats, allocAttr, attrView,
+  armorById, ownedArmors, ownsArmor, equippedArmorId, bestOwnedArmor, armorLine, armorChoices,
+  armorRecipeRows, armorRecipeText, armorCraftStatus, armorCraftList, craftArmor, grantArmorAtPoint,
+  enemyDodge, playerHitChance, attackBaseDamage, critDamage, counterBaseDamage,
+  basicAttackIntent, rollBossSkill, intentTypeLabel, intentDamageText, intentText,
+  incomingDamagePerHit, previewIncoming, pct, normalizeSavedCombat,
+  /* V2.5 PATCH END */
   merchantPoint, isMerchantPoint, hasMerchant, syncMerchantDay, openMerchant, closeMerchant,
   itemBuyStatus, buyItem, itemHeld, itemSellStatus, sellItem,
   weaponBuyStatus, buyWeapon, weaponSellStatus, sellWeapon, merchantView,
@@ -152,7 +172,11 @@ export { EXTRA_POINTS, RESOURCE_RULES, RESOURCE_TYPES } from './site-data.js';
 EXP.initExpeditionEngine({
   ENGINE_HOOKS, getState, getOrigin, locationById, getWeather, applyEffects, energyCost,
   addLog, saveGame, finishGame, randInt, clamp, doExplore,
-  locSiteComplete: SITE.locSiteComplete, hasMerchant
+  locSiteComplete: SITE.locSiteComplete, hasMerchant,
+  /* V2.5 PATCH BEGIN · combat-engine 共享的图纸库依赖 */
+  loadBlueprints, saveBlueprints,
+  BLUEPRINTS: EXP.BLUEPRINTS, BLUEPRINT_ORDER: EXP.BLUEPRINT_ORDER
+  /* V2.5 PATCH END */
 });
 MER.initMerchantEngine({ ENGINE_HOOKS, getState, addLog, saveGame, applyEffects });
 export { EXP, MER };
@@ -623,9 +647,143 @@ const KIT_LABELS = { food: '口粮', water: '净水', med: '急救包', bandage:
   return out;
 }
 
+/**
+ * V2.5 / V2.6 补丁：四维属性、护甲库、旧布材料、每晨属性点、生命上限 = 出身基础 + 体质、
+ * 存档迁移与战斗状态归一化。全部逻辑在 combat-engine.js，主引擎仅做状态字段与兼容。
+ * 锚点按 IAA → SITE → V2.2 叠加后的文本精确匹配。
+ */
+function applyV25Patches(src) {
+  const patches = [
+    // 1) 资源标签：新增 旧布 oldCloth
+    [
+      `  scrap: '废铁', parts: '元件', weaponParts: '武器零件', pipe: '铁管', wood: '木头',
+  caps: '瓶盖', wall: '围墙', ap: '行动点'
+};
+const FX_ORDER = ['hp', 'satiety', 'hydration', 'food', 'water', 'med', 'bandage', 'ammo', 'scrap', 'parts', 'weaponParts', 'pipe', 'wood', 'caps', 'wall', 'ap'];
+const KIT_LABELS = { food: '口粮', water: '净水', med: '急救包', bandage: '绷带', ammo: '9mm', scrap: '废铁', parts: '元件', weaponParts: '武器零件', pipe: '铁管', wood: '木头', caps: '瓶盖' };`,
+      `  scrap: '废铁', parts: '元件', weaponParts: '武器零件', pipe: '铁管', wood: '木头',
+  /* V2.5 PATCH BEGIN · 旧布（生活区深入翻找掉落） */
+  oldCloth: '旧布',
+  /* V2.5 PATCH END */
+  caps: '瓶盖', wall: '围墙', ap: '行动点'
+};
+const FX_ORDER = ['hp', 'satiety', 'hydration', 'food', 'water', 'med', 'bandage', 'ammo', 'scrap', 'parts', 'weaponParts', 'pipe', 'wood', 'oldCloth', 'caps', 'wall', 'ap'];
+const KIT_LABELS = { food: '口粮', water: '净水', med: '急救包', bandage: '绷带', ammo: '9mm', scrap: '废铁', parts: '元件', weaponParts: '武器零件', pipe: '铁管', wood: '木头', oldCloth: '旧布', caps: '瓶盖' };`
+    ],
+    // 2) createState：出身初始四维 → 生命上限 = 出身基础 + 体质
+    [
+      `function createState(originId) {
+  const o = ORIGINS[originId] || ORIGINS.scav;
+  const st = {`,
+      `function createState(originId) {
+  const o = ORIGINS[originId] || ORIGINS.scav;
+  /* V2.5 PATCH BEGIN · 出身初始四维（体质决定生命上限） */
+  const baseAttrs = defaultAttrs(o.id);
+  /* V2.5 PATCH END */
+  const st = {`
+    ],
+    [
+      `    hp: o.hp, maxHp: Math.max(100, o.hp), satiety: o.satiety, hydration: o.hydration,`,
+      `    /* V2.5 PATCH BEGIN · 生命上限 = 出身基础 HP + 体质 */ hp: o.hp + baseAttrs.con, maxHp: Math.max(100, o.hp + baseAttrs.con), /* V2.5 PATCH END */ satiety: o.satiety, hydration: o.hydration,`
+    ],
+    // 3) createState 新字段：attrs / attrPoints / armors / craft.oldCloth
+    [
+      `    bandage: 0,
+    craft: { weaponParts: 0, pipe: 0, wood: 0 },
+    weapons: ['rustyPipe'],`,
+      `    bandage: 0,
+    /* V2.5 PATCH BEGIN · 四维属性 / 属性点 / 护甲库 / 旧布 */
+    attrs: baseAttrs,
+    attrPoints: 0,
+    armors: [],
+    /* V2.5 PATCH END */
+    craft: { weaponParts: 0, pipe: 0, wood: 0, oldCloth: 0 },
+    weapons: ['rustyPipe'],`
+    ],
+    // 4) loadGame：旧档迁移四维 / 属性点 / 护甲库，并按 出身基础 + 体质 重算生命上限
+    [
+      `    s.maxHp = Math.max(Number.isFinite(s.maxHp) ? s.maxHp : 100, 100, (ORIGINS[s.origin] && ORIGINS[s.origin].hp) || 100);`,
+      `    /* V2.5 PATCH BEGIN · 旧档迁移：四维 / 属性点 / 护甲库；生命上限 = 出身基础 + 体质 */
+    s.attrs = ensureAttrs(s);
+    s.attrPoints = Math.floor(clamp(Number(s.attrPoints) || 0, 0, ATTR_POINTS_TOTAL));
+    s.armors = Array.isArray(s.armors) ? Array.from(new Set(s.armors.filter(id => ARMORS[id]))) : [];
+    s.maxHp = Math.max(100, ((ORIGINS[s.origin] && ORIGINS[s.origin].hp) || 100) + s.attrs.con);
+    /* V2.5 PATCH END */`
+    ],
+    // 5) loadGame：材料容器新增 oldCloth
+    [
+      `      pipe: Math.floor(clamp(Number(rawCraft.pipe) || 0, 0, 99)),
+      wood: Math.floor(clamp(Number(rawCraft.wood) || 0, 0, 99))
+    };`,
+      `      pipe: Math.floor(clamp(Number(rawCraft.pipe) || 0, 0, 99)),
+      wood: Math.floor(clamp(Number(rawCraft.wood) || 0, 0, 99)),
+      /* V2.5 PATCH BEGIN */
+      oldCloth: Math.floor(clamp(Number(rawCraft.oldCloth) || 0, 0, 99))
+      /* V2.5 PATCH END */
+    };`
+    ],
+    // 6) loadGame：行囊新增护甲槽 armorId
+    [
+      `      bandage: Math.floor(clamp(Number(s.pack.bandage) || 0, 0, 9))
+    } : null;`,
+      `      bandage: Math.floor(clamp(Number(s.pack.bandage) || 0, 0, 9)),
+      /* V2.5 PATCH BEGIN · 护甲槽（须为本局已拥有护甲，否则无甲） */
+      armorId: s.armors.includes(s.pack.armorId) ? s.pack.armorId : ''
+      /* V2.5 PATCH END */
+    } : null;`
+    ],
+    // 7) loadGame：战斗状态归一化交给 combat-engine（意图 / 回合顺序）
+    [
+      `    s.combat = s.combat && typeof s.combat === 'object' && ENEMIES[s.combat.enemyId] && stage.type === 'result' ? {
+      enemyId: s.combat.enemyId,
+      danger: Math.max(1, Math.min(5, Math.floor(Number(s.combat.danger) || 1))),
+      enemyHp: Math.max(0, Math.floor(Number(s.combat.enemyHp) || 0)),
+      maxHp: Math.max(1, Math.floor(Number(s.combat.maxHp) || ENEMIES[s.combat.enemyId].hp)),
+      stage: ['fight', 'victory', 'retreat'].includes(s.combat.stage) ? s.combat.stage : 'fight',
+      round: Math.max(1, Math.floor(Number(s.combat.round) || 1)),
+      log: Array.isArray(s.combat.log) ? s.combat.log.slice(-40).map(x => String(x)) : [],
+      loot: Array.isArray(s.combat.loot) ? s.combat.loot.map(x => String(x)) : []
+    } : null;
+    if (s.combat && s.combat.stage === 'fight' && s.combat.enemyHp <= 0) s.combat = null;`,
+      `    /* V2.5 PATCH BEGIN · 战斗状态归一化（意图 / 回合顺序 / 18 级怪物图鉴） */
+    s.combat = normalizeSavedCombat(s.combat, stage.type === 'result');
+    /* V2.5 PATCH END */`
+    ],
+    // 8) applyEffects：旧布写入 state.craft，上限 99
+    [
+      `    if (k === 'weaponParts' || k === 'pipe' || k === 'wood') {`,
+      `    if (k === 'weaponParts' || k === 'pipe' || k === 'wood' || k === 'oldCloth') {`
+    ],
+    [
+      `    else if (k === 'scrap' || k === 'parts' || k === 'pipe' || k === 'wood') after = clamp(after, 0, 99);`,
+      `    else if (k === 'scrap' || k === 'parts' || k === 'pipe' || k === 'wood' || k === 'oldCloth') after = clamp(after, 0, 99);`
+    ],
+    // 9) advanceMorning：第 2–7 日每晨 +1 属性点
+    [
+      `  state.day += 1;
+  state.phase = 'day';
+  state.ap = AP_DAY;`,
+      `  state.day += 1;
+  state.phase = 'day';
+  state.ap = AP_DAY;
+  /* V2.5 PATCH BEGIN · 第 2–7 日每晨获得 1 点属性点（共 6 点，只能在白昼营地分配） */
+  state.attrPoints = Math.min(ATTR_POINTS_TOTAL, (Number(state.attrPoints) || 0) + 1);
+  addLog('清晨：获得 1 点属性点。回到营地后可打开「属性」分配。', 'good');
+  /* V2.5 PATCH END */`
+    ]
+  ];
+  let out = src;
+  for (const [from, to] of patches) {
+    if (!out.includes(from)) throw new Error(`sync-engine: V2.5 补丁未命中，需人工核对源 HTML：${from.slice(0, 90)}`);
+    out = out.replace(from, to);
+  }
+  return out;
+}
+
 body = applyIaaPatches(body);
 body = applySitePatches(body);
 body = applyV22Patches(body);
+body = applyV25Patches(body);
 const output = HEADER + body + EXPORTS;
 fs.writeFileSync(OUT, output, 'utf8');
-console.log(`sync-engine: ${lines.length} 行源 HTML → ${OUT} (${output.split('\n').length} 行) + IAA 补丁 5 处 + SITE 补丁 12 处 + V2.2/V2.3 补丁 + HEADER hooks`);
+console.log(`sync-engine: ${lines.length} 行源 HTML → ${OUT} (${output.split('\n').length} 行) + IAA 补丁 5 处 + SITE 补丁 12 处 + V2.2/V2.3 补丁 + V2.5/V2.6 补丁 9 处 + HEADER hooks`);

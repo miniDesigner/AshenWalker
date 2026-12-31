@@ -384,6 +384,26 @@ function dispatchAction(game, btn) {
   /* SITE PATCH END */
 
   /* V2.2 PATCH BEGIN · 出发准备 / 工作台合成 */
+  /* V2.5 PATCH BEGIN · 属性分配弹窗 / 护甲选择 / 护甲缝制 */
+  if (act === 'attrMenu') { ui.modal = 'attr'; ui.modalScrollY = 0; game.render(); return; }
+  if (act === 'allocAttr') {
+    const r = engine.allocAttr(btn.key);
+    if (!r.ok && r.reason) { showToast(game, r.reason); return; }
+    game.render();
+    return;
+  }
+  if (act === 'departArmor') {
+    if (ui.depart) ui.depart.armorId = btn.armorId || '';
+    game.render();
+    return;
+  }
+  if (act === 'craftArmor') {
+    const r = engine.craftArmor(btn.armorId);
+    if (!r.ok && r.reason) { showToast(game, r.reason); return; }
+    game.render();
+    return;
+  }
+  /* V2.5 PATCH END */
   if (act === 'departWeapon') {
     if (ui.depart) ui.depart.weaponId = btn.weaponId;
     game.render();

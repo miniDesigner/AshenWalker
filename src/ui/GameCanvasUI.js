@@ -16,6 +16,10 @@ import {
   recipeText, recipeRows, blueprintCount, combatView, encounterChance, retreatChance,
   hasMerchantPoint, locCanEnter, WEAPONS,
   /* V2.2 PATCH END */
+  /* V2.5 PATCH BEGIN · 属性 / 护甲 / 固定伤害战斗面板 */
+  playerStats, attrView, armorChoices, armorCraftList, armorRecipeText, armorLine,
+  equippedArmorId, ARMORS, ATTR_KEYS, ATTR_LABELS, ATTR_POINTS_TOTAL, pct,
+  /* V2.5 PATCH END */
   merchantView, syncMerchantDay
 } from '../game/engine.js';
 import { fontString, layoutText, drawTextLayout } from './TextLayout.js';
@@ -132,13 +136,13 @@ function measureHeight(ctx, str, maxW, size, opts = {}) {
    ============================================================ */
 function craftMenuButton(s) {
   const bench = Boolean(s.modules && s.modules.bench);
-  const ct = (s && s.craft) || { weaponParts: 0, pipe: 0, wood: 0 };
+  const ct = (s && s.craft) || { weaponParts: 0, pipe: 0, wood: 0, oldCloth: 0 };
   if (!bench) {
-    return { act: 'craftMenu', ico: '工', title: '工作台 · 合成武器', hint: '需要先建造工作台（夜晚整备）', disabled: true };
+    return { act: 'craftMenu', ico: '工', title: '工作台 · 合成武器 / 护甲', hint: '需要先建造工作台（夜晚整备）', disabled: true };
   }
   return {
-    act: 'craftMenu', ico: '工', title: '工作台 · 合成武器',
-    hint: `不耗行动点 · 图纸 ${blueprintCount()}/5 · 零件 ${ct.weaponParts} · 铁管 ${ct.pipe} · 木头 ${ct.wood} · 废铁 ${s.scrap}`
+    act: 'craftMenu', ico: '工', title: '工作台 · 合成武器 / 护甲',
+    hint: `不耗行动点 · 图纸 ${blueprintCount()}/5 · 零件 ${ct.weaponParts} · 铁管 ${ct.pipe} · 木头 ${ct.wood} · 旧布 ${ct.oldCloth || 0} · 废铁 ${s.scrap}`
   };
 }
 
@@ -183,6 +187,14 @@ export function buildStageModel(state, uiState = {}) {
       { act: 'water', num: 4, ico: '汲', title: '收集净水', hint: noAp ? '行动点不足' : (s.water >= 9 ? '净水瓶已装满（9/9）' : '1 行动点 · 水分 -4 · 净水瓶 +1'), disabled: noAp || s.water >= 9 },
       { act: 'rest', num: 5, ico: '憩', title: '原地休整', hint: noAp ? '行动点不足' : (s.hp >= s.maxHp ? '生命已满，不需要休整' : `1 行动点 · 生命 +${10 + (getOrigin(s).bonus.dayRest || 0)} · 饱食 -3 · 水分 -3`), disabled: noAp || s.hp >= s.maxHp },
       { act: 'prep', num: 6, ico: '备', title: '保养武器', hint: noAp ? '行动点不足' : (s.prepBonus >= 4 ? '已保养 · 下次迎击 +4 生效中' : '1 行动点 · 下次迎击战力 +4'), disabled: noAp || s.prepBonus >= 4 },
+      /* V2.5 PATCH BEGIN · 庇护所属性点分配入口 */
+      {
+        act: 'attrMenu', num: 7, ico: '属', title: '属性 · 分配属性点',
+        hint: s.attrPoints > 0
+          ? `剩余 ${s.attrPoints} 点可分配 · 体质 / 力量 / 敏捷 / 感知（仅白昼营地）`
+          : '暂无属性点 · 第 2–7 日每晨 +1 点，回到营地即可分配'
+      },
+      /* V2.5 PATCH END */
       craftMenuButton(s)
     ];
     const iaa = uiState.iaa;
@@ -199,8 +211,8 @@ export function buildStageModel(state, uiState = {}) {
       narrative: DAY_NARRATIVES[di], chips: [], buttons,
       sections: [
         { at: 2, label: '营地周边 · 消耗行动点' },
-        { at: 6, label: '工作台 · 武器合成（不消耗行动点）' },
-        { at: 7, label: '广告补给 · 自愿观看 · 不消耗正常行动点' }
+        { at: 6, label: '庇护所 · 属性点与工作台（不消耗行动点）' },
+        { at: 8, label: '广告补给 · 自愿观看 · 不消耗正常行动点' }
       ]
     };
   }
@@ -246,7 +258,7 @@ export function buildStageModel(state, uiState = {}) {
       ],
       sections: [
         { at: 0, label: `营地整备 · 消耗行动点 · 防御 ${defenseOf(s)} / 模块 ${built} of 3` },
-        { at: 6, label: '工作台 · 武器合成（不消耗行动点）' },
+        { at: 6, label: '工作台 · 武器 / 护甲合成（不消耗行动点）' },
         { at: 7, label: '如何过夜' }
       ]
     };
@@ -464,7 +476,7 @@ function _drawHud(ctx, s, T, h, buttons, capsuleBox) {
   text(ctx, `${c.clock} · ${w.name}`, clockRect.x, clockRect.y, clockRect.w, clockRect.h, T.muted, { align: 'right', mono: true, tight: true });
   text(ctx, loc[0], 14, 29, 250, 12, T.text, { weight: 'bold', tight: true });
   /* V2.2 PATCH BEGIN · 行囊 / 装备状态显示在副标题 */
-  const packTag = s.pack ? ` · ${weaponById(equippedWeaponId(s)).name} · 行囊 ${selectionTotal(s.pack)}/3` : '';
+  const packTag = s.pack ? ` · ${weaponById(equippedWeaponId(s)).name}${equippedArmorId(s) ? ' + ' + ARMORS[equippedArmorId(s)].name : ''} · 行囊 ${selectionTotal(s.pack)}/3` : '';
   text(ctx, loc[1] + packTag, 14, 45, 400, 10, T.dim, { mono: true, tight: true, maxLines: 1 });
   /* V2.2 PATCH END */
 
@@ -488,12 +500,13 @@ function _drawHud(ctx, s, T, h, buttons, capsuleBox) {
   _bar(ctx, 14, 107, '饱食', s.satiety, 100, T, T.green);
   _bar(ctx, 14, 130, '水分', s.hydration, 100, T, T.cyan);
 
-  // 物资一行（V2.2：野外读取行囊；新增绷带 / 零件 / 铁管 / 木头）
-  const ct = s.craft || { weaponParts: 0, pipe: 0, wood: 0 };
+  // 物资一行（V2.2：野外读取行囊；新增绷带 / 零件 / 铁管 / 木头；V2.5：护甲值 / 旧布）
+  const ct = s.craft || { weaponParts: 0, pipe: 0, wood: 0, oldCloth: 0 };
+  const ps = playerStats(s);
   const kit = [
     ['口粮', avail(s, 'food')], ['净水', avail(s, 'water')], ['急救', avail(s, 'med')], ['绷带', avail(s, 'bandage')],
     ['9mm', s.ammo], ['废料', s.scrap], ['元件', s.parts], ['零件', ct.weaponParts],
-    ['铁管', ct.pipe], ['木头', ct.wood], ['瓶盖', s.caps]
+    ['铁管', ct.pipe], ['木头', ct.wood], ['旧布', ct.oldCloth || 0], ['护甲', ps ? ps.armorTotal : 0], ['瓶盖', s.caps]
   ];
   const colW = VW / kit.length;
   kit.forEach(([label, val], i) => {
@@ -767,7 +780,8 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     { x: mx + mw - 48, y: my + 8, w: 40, h: 28 },
     capsuleBox, { minX: mx + 14, minW: 40, maxY: VH - 24 }
   ).rect;
-  const title = modal === 'map' ? '灰峡街区地图' : modal === 'depart' ? '出发准备' : modal === 'craft' ? '工作台 · 武器合成'
+  const title = modal === 'map' ? '灰峡街区地图' : modal === 'depart' ? '出发准备' : modal === 'craft' ? '工作台 · 武器 / 护甲合成'
+    : modal === 'attr' ? '属性 · 庇护所分配'
     : modal === 'log' ? `行动日志 · ${s.log.length} 条`
     : modal === 'help' ? '操作说明' : modal === 'revive' ? 'ROVER-7 · 链路重连' : '结局';
   text(ctx, title, mx + 14, my + 12, Math.max(80, closeRect.x - (mx + 14) - 8), 16, T.amber, { weight: 'bold', tight: true });
@@ -795,6 +809,10 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   } else if (modal === 'craft') {
     contentBottom = _drawCraftContent(ctx, s, uiState, T, mx, top, mw, buttons);
   /* V2.2 PATCH END */
+  /* V2.5 PATCH BEGIN · 属性分配弹窗 */
+  } else if (modal === 'attr') {
+    contentBottom = _drawAttrContent(ctx, s, uiState, T, mx, top, mw, buttons);
+  /* V2.5 PATCH END */
   } else if (modal === 'log') {
     let ly = top;
     const lines = s.log.slice().reverse();
@@ -812,8 +830,13 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
       '结算页「继续探索」只回到点位列表、不预扣行动点；AP 耗尽后只可返回营地，提前返回则剩余行动点保留在营地。剧情点保留原有三选，资源点可选稳妥搜刮或深入翻找。',
       /* SITE PATCH END */
       /* V2.2 PATCH BEGIN · 战斗 / 合成 / 行囊 + V2.3 黑市 */
-      '出发准备：从地图点「前往」后先选武器（卡槽 1 把，可空手），再选最多 3 件随身道具（口粮 / 净水 / 急救包 / 绷带，可重复）。出发时从仓库扣入行囊，野外只读行囊，回营自动归库；9mm 为全局弹药池。',
-      '随机遭遇：每完成一个点位，按地点危险度掷遭遇（10% + 危险度×3%），越危险敌人越强。战斗可攻击、用急救包 / 绷带（消耗回合，敌方必反击）或撤退；胜利有战利品与概率掉落，倒下即结束本局。',
+      '出发准备：从地图点「前往」后先选武器（卡槽 1 把，可空手）与护甲（不占道具格，可选无甲），再选最多 3 件随身道具（口粮 / 净水 / 急救包 / 绷带，可重复）。出发时从仓库扣入行囊，野外只读行囊，回营自动归库；9mm 为全局弹药池。',
+      '随机遭遇：每完成一个点位，按地点危险度掷遭遇（10% + 危险度×3%），遭遇池按等级分为 Lv1–Lv5 共 18 个具名敌人（同级闪避 8% / 12% / 16% / 20% / 25%）。',
+      /* V2.5 PATCH BEGIN · 属性 / 护甲 / 意图回合制 */
+      '四维属性：体质（每点 +1 生命上限、+1 护甲）、力量（每点 +1 近战，格挡率 5% + 力量×2%，上限 40%）、敏捷（先手 = 敏捷 + 护甲修正，闪避与反击 5% + 敏捷×2%，上限 35% / 30%）、感知（每点 +1 远程，暴击 / 爆头 5% + 感知×2%，上限 35%）。第 2–7 日每晨获得 1 点属性点，只能在白昼营地分配。',
+      '护甲：总护甲值 = 护甲装备值 + 体质。布甲（+2，工作台 旧布×3 + 木头×1）、废料甲（+4，先手 −2，工作台 废铁×5 + 铁管×1 + 旧布×1）；合金甲（+8，先手 −3，D2 药物实验室首次完成）与军用防弹衣（+6，先手 −1，远程最终伤害额外 −2 最低 1，D1 军械库门口首次完成）不可制作、不可买卖。旧布来自生活区资源点「深入翻找」成功。',
+      '战斗规则：每轮先公示敌方意图（首领按权重抽技能）；先手值高者先行动、相同玩家先；每位存活者每轮行动一次。普通攻击按武器固定伤害 + 属性（近战 + 力量，火器 + 感知），命中 100% − 敌人等级闪避，命中后掷一次暴击 / 爆头 ×1.5；火器未命中仍耗弹，多段武器合计一次命中判定。被攻击时先掷闪避，近战可再掷格挡（成功伤害 0 并可掷反击、反击不耗弹）；普通与爪击 = 攻击 − 总护甲，酸液 = 攻击 − 护甲一半，腐蚀腺爆无视护甲，狂乱双爪每段分别减甲。急救包 / 绷带 / 撤退都消耗本轮主动作，敌方随后按其意图行动一次；撤退失败进入下一轮。',
+      /* V2.5 PATCH END */
       '武器与合成：开局自带生锈铁管；无图纸武器可直接制作，5 把图纸武器需先解锁图纸（固定点位首次完成必得，重复获取转为武器零件 +1）。统一配方：武器零件 1 + 废铁 3 + 铁管 1 + 木头 1，建成工作台后不耗行动点制作。',
       '黑市商人（B4 帮派营地）：可重复进入的特殊交易点，不触发遭遇，按规则扣行动点。用瓶盖买卖补给、材料与武器，每日库存次日刷新；卖出补给优先扣行囊，卖当前装备或图纸武器需二次确认，图纸永久保留。',
       /* V2.2 PATCH END */
@@ -965,6 +988,38 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
 }
 
 /* ============================================================
+   V2.5 属性 · 庇护所分配弹窗内容（modal = 'attr'）
+   ============================================================ */
+function _drawAttrContent(ctx, s, uiState, T, mx, top, mw, buttons) {
+  const v = attrView(s);
+  if (!v) return top;
+  const padX = mx + 14, cw = mw - 28;
+  const sc = uiState.modalScrollY || 0;
+  let ly = top;
+  ly += text(ctx, `剩余属性点 ${v.points} / 每晨 1 点（第 2–7 日，共 ${v.pointsTotal} 点）`, padX, ly, cw, 12, v.points > 0 ? T.amber : T.muted, { weight: 'bold', tight: true }) + 4;
+  ly += text(ctx, v.canAlloc
+    ? '在此分配 1 点：体质提升生命上限与护甲；力量提升近战与格挡；敏捷提升先手、闪避与反击；感知提升远程与暴击 / 爆头。'
+    : '当前不可分配：属性点只能在白昼营地、非战斗状态下分配。', padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 8;
+  for (const a of v.attrs) {
+    const rh = 76;
+    fillRound(ctx, padX, ly, cw, rh, 5, 'rgba(255,255,255,0.035)');
+    strokeRound(ctx, padX, ly, cw, rh, 5, T.line, 1);
+    text(ctx, `${a.label}  ${a.value}`, padX + 8, ly + 6, cw - 100, 13, T.text, { weight: 'bold', tight: true });
+    text(ctx, a.desc, padX + 8, ly + 25, cw - 92, 9.5, T.muted, { tight: true, lineHeight: 13, maxLines: 3 });
+    _miniBtn(ctx, buttons, T, padX + cw - 72, ly + 19, 64, 38, {
+      title: '+1', hint: a.canAdd ? '' : (v.points > 0 ? '不可分配' : '无点数'), enabled: a.canAdd, primary: a.canAdd,
+      act: 'allocAttr', payload: { key: a.key }, scroll: sc
+    });
+    ly += rh + 8;
+  }
+  const st = v.stats;
+  ly += 4;
+  ly += text(ctx, `当前战斗面板：生命 ${st.maxHp} · 护甲 ${st.armorTotal}（体质 ${st.con} + 装备 ${st.armorValue}） · 先手 ${st.initiative} · 近战 +${st.meleeBonus} · 远程 +${st.rangedBonus}`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 3;
+  ly += text(ctx, `闪避 ${pct(st.dodge)} · 格挡 ${pct(st.block)} · 反击 ${pct(st.counter)} · 暴击 / 爆头 ${pct(st.crit)}（装备护甲的加成在出发准备中体现）`, padX, ly, cw, 10, T.dim, { tight: true, lineHeight: 15 }) + 8;
+  return ly;
+}
+
+/* ============================================================
    V2.2 出发准备弹窗内容（modal = 'depart'）
    ============================================================ */
 function _drawDepartContent(ctx, s, uiState, T, mx, top, mw, buttons) {
@@ -977,11 +1032,19 @@ function _drawDepartContent(ctx, s, uiState, T, mx, top, mw, buttons) {
   let ly = top;
   ly += text(ctx, `${info.locCode} ${info.locName} · 危险度 ${info.danger}/5`, padX, ly, cw, 15, T.text, { weight: 'bold', tight: true }) + 5;
   ly += text(ctx, `出发消耗：1 行动点 · 饱食 -${info.satCost} · 水分 -${info.hydCost} · 当前 AP ${info.ap} · 9mm ${info.ammo}`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 3;
-  ly += text(ctx, `点位完成后遭遇概率 ${Math.round(encounterChance(info.danger) * 100)}% · 战斗撤退成功率 ${Math.round(retreatChance(info.danger) * 100)}%`, padX, ly, cw, 10, T.dim, { tight: true, lineHeight: 15 }) + 10;
+  ly += text(ctx, `点位完成后遭遇概率 ${Math.round(encounterChance(info.danger) * 100)}% · 战斗撤退成功率 ${Math.round(retreatChance(info.danger) * 100)}%`, padX, ly, cw, 10, T.dim, { tight: true, lineHeight: 15 }) + 8;
+  /* V2.5 PATCH BEGIN · 属性与战斗面板摘要（随护甲选择实时刷新） */
+  const base = info.stats;
+  const selArmorObj = d.armorId ? ARMORS[d.armorId] : null;
+  const armorVal = selArmorObj ? selArmorObj.armor : 0;
+  const initMod = selArmorObj ? (selArmorObj.init || 0) : 0;
+  ly += text(ctx, `当前属性：体质 ${base.con} · 力量 ${base.str} · 敏捷 ${base.agi} · 感知 ${base.per}（总 ${base.total}）`, padX, ly, cw, 10, T.muted, { tight: true, lineHeight: 15 }) + 2;
+  ly += text(ctx, `战斗面板：生命 ${base.maxHp} · 护甲 ${base.con + armorVal}（体质 ${base.con} + 装备 ${armorVal}） · 先手 ${base.agi + initMod} · 闪避 ${pct(base.dodge)} · 格挡 ${pct(base.block)} · 反击 ${pct(base.counter)} · 暴击 / 爆头 ${pct(base.crit)}`, padX, ly, cw, 10, T.dim, { tight: true, lineHeight: 15 }) + 10;
+  /* V2.5 PATCH END */
 
   ly += text(ctx, '携带武器（卡槽 1 把 · 可空手）', padX, ly, cw, 11, T.amber, { weight: 'bold', tight: true }) + 4;
   const weaponChoices = info.weapons.map(w => ({ id: w.id, name: w.name, line: w.line }));
-  weaponChoices.push({ id: 'fists', name: '空手', line: '近战 2–4 · 不耗弹 · 保底动作，不占武器位' });
+  weaponChoices.push({ id: 'fists', name: '空手', line: '近战固定 3 + 力量 · 不耗弹 · 保底动作，不占武器位' });
   for (const w of weaponChoices) {
     const sel = d.weaponId === w.id;
     fillRound(ctx, padX, ly, cw, 40, 5, sel ? 'rgba(255,191,102,0.16)' : 'rgba(255,255,255,0.04)');
@@ -991,6 +1054,24 @@ function _drawDepartContent(ctx, s, uiState, T, mx, top, mw, buttons) {
     buttons.push({ act: 'departWeapon', weaponId: w.id, x: padX, y: ly - sc, w: cw, h: 40, disabled: false, layer: 'modal' });
     ly += 44;
   }
+
+  /* V2.5 PATCH BEGIN · 护甲选择（不占三格道具位；无甲也可选） */
+  ly += 6;
+  ly += text(ctx, '携带护甲（不占道具格 · 总护甲 = 装备 + 体质）', padX, ly, cw, 11, T.amber, { weight: 'bold', tight: true }) + 4;
+  const armorList = [{ id: '', name: '无甲', line: '护甲 +0 · 先手 +0' }, ...info.armors];
+  for (const a of armorList) {
+    const sel = (d.armorId || '') === a.id;
+    fillRound(ctx, padX, ly, cw, 38, 5, sel ? 'rgba(255,191,102,0.16)' : 'rgba(255,255,255,0.04)');
+    strokeRound(ctx, padX, ly, cw, 38, 5, sel ? T.amber : T.line, sel ? 1.5 : 1);
+    text(ctx, `${sel ? '● ' : '○ '}${a.name}`, padX + 8, ly + 5, cw - 16, 12, sel ? T.amber : T.text, { weight: 'bold', tight: true });
+    text(ctx, a.line, padX + 8, ly + 21, cw - 16, 9.5, T.muted, { tight: true, maxLines: 1 });
+    buttons.push({ act: 'departArmor', armorId: a.id, x: padX, y: ly - sc, w: cw, h: 38, disabled: false, layer: 'modal' });
+    ly += 42;
+  }
+  if (!info.armors.length) {
+    ly += text(ctx, '护甲库为空：工作台可缝制布甲 / 废料甲；合金甲来自 D2 药物实验室，军用防弹衣来自 D1 军械库门口（均需首次完成）。', padX, ly, cw, 9.5, T.dim, { tight: true, lineHeight: 14 }) + 6;
+  }
+  /* V2.5 PATCH END */
 
   ly += 6;
   const total = selectionTotal(d.items);
@@ -1053,6 +1134,27 @@ function _drawCraftContent(ctx, s, uiState, T, mx, top, mw, buttons) {
     });
     ly += rh + 8;
   }
+  /* V2.5 PATCH BEGIN · 护甲缝制（布甲 / 废料甲） */
+  ly += 8;
+  ly += text(ctx, '护甲 · 工作台缝制（不耗行动点 · 每种限一件 · 不占道具格）', padX, ly, cw, 11, T.amber, { weight: 'bold', tight: true, lineHeight: 16 }) + 4;
+  for (const it of armorCraftList(s)) {
+    const ok = it.status.ok;
+    const rh = 78;
+    fillRound(ctx, padX, ly, cw, rh, 5, ok ? 'rgba(255,191,102,0.06)' : 'rgba(255,255,255,0.03)');
+    strokeRound(ctx, padX, ly, cw, rh, 5, ok ? 'rgba(255,191,102,0.55)' : T.line, 1);
+    text(ctx, it.name, padX + 8, ly + 6, cw - 100, 12, ok ? T.text : T.dim, { weight: 'bold', tight: true });
+    text(ctx, it.line, padX + 8, ly + 22, cw - 100, 9.5, T.muted, { tight: true, maxLines: 1 });
+    text(ctx, `配方：${it.recipe}`, padX + 8, ly + 37, cw - 100, 9.5, T.muted, { tight: true, maxLines: 1 });
+    const statusText = ok ? '可制作 · 材料齐备' : it.status.reason;
+    text(ctx, statusText, padX + 8, ly + 52, cw - 100, 9.5, ok ? T.green : (it.status.owned ? T.dim : T.amber), { tight: true, maxLines: 1 });
+    _miniBtn(ctx, buttons, T, padX + cw - 86, ly + 20, 78, 38, {
+      title: it.status.owned ? '已拥有' : '缝制', enabled: ok, primary: ok,
+      act: 'craftArmor', payload: { armorId: it.id }, scroll: sc
+    });
+    ly += rh + 8;
+  }
+  ly += text(ctx, `不可制作、不可买卖：${ARMORS.alloy.name}（${ARMORS.alloy.source}）；${ARMORS.flakVest.name}（${ARMORS.flakVest.source}）。`, padX, ly, cw, 9.5, T.dim, { tight: true, lineHeight: 14 }) + 6;
+  /* V2.5 PATCH END */
   return ly;
 }
 
@@ -1070,14 +1172,15 @@ function _combatBar(ctx, x, y, label, val, max, color, T) {
 function _drawCombat(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   const v = combatView(s);
   if (!v) return;
+  const fighting = v.stage === 'fight';
   ctx.fillStyle = 'rgba(0,0,0,0.80)';
   ctx.fillRect(0, 0, VW, VH);
   const mx = 12, my = 24, mw = VW - 24, mh = VH - 48;
   fillRound(ctx, mx, my, mw, mh, 10, T.panel);
-  strokeRound(ctx, mx, my, mw, mh, 10, v.stage === 'fight' ? T.red : T.amber, 1.5);
-  const head = v.stage === 'fight' ? `随机遭遇 · 第 ${v.round} 回合` : v.stage === 'victory' ? '遭遇战 · 胜利' : '遭遇战 · 撤退成功';
-  text(ctx, head, mx + 14, my + 10, mw - 28, 16, v.stage === 'fight' ? T.red : T.amber, { weight: 'bold', tight: true });
-  const charName = v.stage === 'fight' ? v.enemyName : v.stage === 'victory' ? `${v.enemyName} · 已击倒` : `${v.enemyName} · 已甩开`;
+  strokeRound(ctx, mx, my, mw, mh, 10, T.red, 1.5);
+  const head = fighting ? `随机遭遇 · 第 ${v.round} 回合` : v.stage === 'victory' ? '遭遇战 · 胜利' : '遭遇战 · 撤退成功';
+  text(ctx, head, mx + 14, my + 10, mw - 28, 16, fighting ? T.red : T.amber, { weight: 'bold', tight: true });
+  const charName = fighting ? `${v.enemyName} · ${v.levelLabel} ${v.familyLabel}` : v.stage === 'victory' ? `${v.enemyName} · 已击倒` : `${v.enemyName} · 已甩开`;
   text(ctx, `${charName} · 危险度 ${v.danger}/5 · 威胁 ${v.threat}`, mx + 14, my + 32, mw - 28, 11, T.muted, { tight: true, maxLines: 1 });
 
   const top = my + 52;
@@ -1097,11 +1200,38 @@ function _drawCombat(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   _combatBar(ctx, px, ly, `敌方 ${v.enemyHp}/${v.maxHp}`, v.enemyHp, v.maxHp, T.red, T);
   _combatBar(ctx, px + cw / 2 + 6, ly, `自身 ${v.hp}/${v.maxHp}`, v.hp, v.maxHp, T.green, T);
   ly += 26;
-  text(ctx, `敌方攻击 ${v.atk[0]}–${v.atk[1]} · 特性：${v.trait}`, px, ly, cw, 10, T.dim, { tight: true, maxLines: 1 });
-  ly += 16;
+  ly += text(ctx, `先手 ${v.enemyInit} · 闪避 ${pct(v.enemyDodge)} · 攻击 ${v.enemyAttackText} · 特性：${v.trait}`, px, ly, cw, 10, T.dim, { tight: true, lineHeight: 14 }) + 4;
+
+  /* V2.5 PATCH BEGIN · 本回合意图公示（玩家行动前可见） */
+  if (fighting && v.intent) {
+    const arrow = v.intent.canBlock
+      ? (v.intent.canCounter ? '可格挡 · 格挡成功可反击' : '可格挡')
+      : '不可格挡';
+    const armorNote = v.intent.armorRule === 'half' ? '酸液：护甲减半（向下取整）'
+      : v.intent.armorRule === 'ignore' ? '无视护甲（防弹衣仍 −2）'
+        : '普通减法（攻击 − 总护甲）';
+    const perHit = v.intent.hits > 1 ? `每段 ${v.intent.previewPer} × ${v.intent.hits}` : `单段 ${v.intent.previewPer}`;
+    const ibH = 62;
+    fillRound(ctx, px, ly, cw, ibH, 5, 'rgba(255,124,102,0.10)');
+    strokeRound(ctx, px, ly, cw, ibH, 5, T.red, 1);
+    text(ctx, `本回合意图：${v.intent.name} ${v.intent.damageText}（${v.intent.typeLabel}）`, px + 8, ly + 5, cw - 16, 11, T.red, { weight: 'bold', tight: true, maxLines: 1 });
+    text(ctx, `${arrow} · ${armorNote}`, px + 8, ly + 21, cw - 16, 9.5, T.muted, { tight: true, maxLines: 1 });
+    text(ctx, `预计受击 ${v.intent.previewTotal}（${perHit}）· ${v.playerFirst ? '你先行动' : '敌方先手，已先行动'}`, px + 8, ly + 36, cw - 16, 9.5, T.amber, { tight: true, maxLines: 1 });
+    ly += ibH + 8;
+  }
+  /* V2.5 PATCH END */
+
+  /* V2.5 PATCH BEGIN · 玩家战斗面板（四维 / 护甲 / 概率） */
+  const pl1 = `你：护甲 ${v.armorTotal}（体质 ${v.attrs.con} + ${v.armorName} ${v.armorValue}）· 先手 ${v.initiative} · 闪避 ${pct(v.dodge)} · 格挡 ${pct(v.block)} · 反击 ${pct(v.counter)} · 暴击 / 爆头 ${pct(v.crit)}`;
+  ly += text(ctx, pl1, px, ly, cw, 9.5, T.muted, { tight: true, lineHeight: 14, maxLines: 2 }) + 2;
+  const pl2 = `属性：体质 ${v.attrs.con} · 力量 ${v.attrs.str} · 敏捷 ${v.attrs.agi} · 感知 ${v.attrs.per}（总 ${v.attrs.con + v.attrs.str + v.attrs.agi + v.attrs.per}）`;
+  ly += text(ctx, pl2, px, ly, cw, 9.5, T.dim, { tight: true, lineHeight: 14, maxLines: 1 }) + 6;
+  /* V2.5 PATCH END */
+
   const wline = `当前武器：${v.weaponName} · ${v.weaponLine}`;
-  text(ctx, wline, px, ly, cw, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
-  ly += measureHeight(ctx, wline, cw, 10, { tight: true, lineHeight: 14 }) + 6;
+  ly += text(ctx, wline, px, ly, cw, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 }) + 2;
+  const hline = `命中率 ${pct(v.hitChance)}（${v.levelLabel} 闪避 ${pct(v.enemyDodge)}）· 普通伤害 ${v.attackDamage} · 暴击 / 爆头 ${v.attackCritDamage}`;
+  ly += text(ctx, hline, px, ly, cw, 10, T.amber, { tight: true, lineHeight: 14, maxLines: 2 }) + 8;
 
   if (v.stage === 'victory') {
     fillRound(ctx, px, ly, cw, 48, 5, 'rgba(168,224,127,0.10)');
@@ -1122,42 +1252,45 @@ function _drawCombat(ctx, s, uiState, T, VH, buttons, capsuleBox) {
   strokeRound(ctx, px, ly, cw, logH, 5, T.line, 1);
   let ly2 = ly + 8;
   for (let i = 0; i < lines.length; i++) {
-    text(ctx, lines[i], px + 8, ly2, cw - 16, 10, lines[i].startsWith('你') ? T.text : T.red, { tight: true, lineHeight: 14 });
+    const isYou = lines[i].startsWith('你');
+    const isHead = lines[i].startsWith('第 ');
+    text(ctx, lines[i], px + 8, ly2, cw - 16, 10, isYou ? T.text : (isHead ? T.amber : T.red), { tight: true, lineHeight: 14 });
     ly2 += hs[i];
   }
   ly += logH + 10;
 
-  if (v.stage === 'fight') {
-    _miniBtn(ctx, buttons, T, px, ly, cw, 46, {
-      title: `攻击 · ${v.attackLabel}`,
-      hint: v.canAttack ? `${v.weaponLine} · 出手后敌方反击` : v.attackReason,
+  if (fighting) {
+    _miniBtn(ctx, buttons, T, px, ly, cw, 50, {
+      title: `攻击 · ${v.attackLabel}（命中 ${pct(v.hitChance)} · 伤害 ${v.attackDamage} / 暴击 ${v.attackCritDamage}）`,
+      hint: v.canAttack ? `${v.weaponLine} · 每个回合一次主动作` : v.attackReason,
       enabled: v.canAttack, primary: v.canAttack, act: 'combatAttack', payload: {}, scroll: sc
     });
-    ly += 54;
+    ly += 58;
     if (v.weaponId !== 'fists') {
-      _miniBtn(ctx, buttons, T, px, ly, cw, 40, {
-        title: '空手挥击', hint: '近战 2–4 · 不耗弹 · 敌方反击',
+      _miniBtn(ctx, buttons, T, px, ly, cw, 44, {
+        title: `空手挥击（命中 ${pct(v.hitChance)} · 伤害 ${v.fistDamage} / 暴击 ${v.fistCritDamage}）`,
+        hint: '近战固定 3 + 力量 · 不耗弹 · 每个回合一次主动作',
         enabled: v.canFist, act: 'combatFist', payload: {}, scroll: sc
       });
-      ly += 48;
+      ly += 52;
     }
     const half = (cw - 8) / 2;
-    _miniBtn(ctx, buttons, T, px, ly, half, 46, {
+    _miniBtn(ctx, buttons, T, px, ly, half, 48, {
       title: `急救包（剩 ${v.medCount}）· +${v.medHeal}`,
-      hint: v.medReason || '消耗回合 · 敌方必反击',
+      hint: v.medReason || '消耗本轮行动 · 敌方按意图行动',
       enabled: v.canMed, act: 'combatHealMed', payload: {}, scroll: sc
     });
-    _miniBtn(ctx, buttons, T, px + half + 8, ly, half, 46, {
+    _miniBtn(ctx, buttons, T, px + half + 8, ly, half, 48, {
       title: `绷带（剩 ${v.bandageCount}）· +${v.bandageHeal}`,
-      hint: v.bandageReason || '消耗回合 · 敌方必反击',
+      hint: v.bandageReason || '消耗本轮行动 · 敌方按意图行动',
       enabled: v.canBandage, act: 'combatHealBandage', payload: {}, scroll: sc
     });
-    ly += 54;
-    _miniBtn(ctx, buttons, T, px, ly, cw, 42, {
+    ly += 56;
+    _miniBtn(ctx, buttons, T, px, ly, cw, 44, {
       title: `撤退 · 成功率 ${Math.round(v.retreatChance * 100)}%`,
-      hint: '失败会被追击一次', enabled: v.canRetreat, act: 'combatRetreat', payload: {}, scroll: sc
+      hint: '消耗本轮行动 · 失败后敌方按意图行动', enabled: v.canRetreat, act: 'combatRetreat', payload: {}, scroll: sc
     });
-    ly += 50;
+    ly += 52;
   } else {
     _miniBtn(ctx, buttons, T, px, ly, cw, 46, {
       title: v.stage === 'victory' ? '收起战利品 · 继续' : '返回 · 继续',
@@ -1271,7 +1404,7 @@ function _drawMerchant(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     ly += rh + 6;
   }
   ly += 4;
-  ly += text(ctx, '规则：卖出补给 / 材料优先扣行囊、再扣仓库；卖回不增加商人库存；卖当前装备后自动切换到最高平均伤害武器，同值保留原类型，否则空手。', px, ly, cw, 9.5, T.dim, { tight: true, lineHeight: 14 }) + 10;
+  ly += text(ctx, '规则：卖出补给 / 材料优先扣行囊、再扣仓库；卖回不增加商人库存；卖当前装备后自动切换到最高固定伤害武器，同值保留原类型，否则空手。', px, ly, cw, 9.5, T.dim, { tight: true, lineHeight: 14 }) + 10;
   ctx.restore();
   uiState.modalScrollMax = Math.max(0, ly - top - bodyH);
   uiState.modalScrollY = Math.max(0, Math.min(uiState.modalScrollMax, uiState.modalScrollY));
@@ -1295,7 +1428,7 @@ function _drawMerchant(ctx, s, uiState, T, VH, buttons, capsuleBox) {
       text(ctx, `确认卖出「${w.name}」？`, pxx + 12, pyy + 12, pw - 24, 14, T.amber, { weight: 'bold', tight: true });
       let ty2 = pyy + 38;
       const msg = `回收价 +${st.price} 瓶盖。`
-        + (st.equipped ? '这是当前装备，卖出后会自动切换到最高平均伤害武器（同值保留原类型），没有其他武器则空手。' : '')
+        + (st.equipped ? '这是当前装备，卖出后会自动切换到最高固定伤害武器（同值保留原类型），没有其他武器则空手。' : '')
         + (st.blueprint ? '图纸永久保留，之后仍可在工作台重新制作。' : '');
       ty2 += text(ctx, msg, pxx + 12, ty2, pw - 24, 11, T.muted, { tight: true, lineHeight: 16 }) + 12;
       const half2 = (pw - 36) / 2;

@@ -238,6 +238,15 @@ test('武器买入：图纸锁、已拥有、瓶盖不足；本局限一把且�
   fixRandom(t, 0);
   enterMerchant(st, { caps: 500 });
 
+  // V2.5：黑市武器行必须使用固定伤害文本，不得残留旧的区间写法
+  const mv = E.merchantView(st);
+  assert.ok(mv.buyWeapons.length > 0, '黑市应有在售武器');
+  for (const w of mv.buyWeapons) {
+    assert.ok(!/undefined|–/.test(w.line), `武器行文本异常：${w.name} → ${w.line}`);
+  }
+  assert.equal(mv.buyWeapons.find(w => w.id === 'ironClub').line, '近战 5 · 不耗弹');
+  assert.equal(mv.buyWeapons.find(w => w.id === 'autoRifle').line, '火器 12（6+6） · 每击 2 发 9mm');
+
   // 生锈铁管不出售（只可按回收价卖）
   const pipeStatus = E.weaponBuyStatus(st, 'rustyPipe');
   assert.equal(pipeStatus.canBuy, false);

@@ -79,7 +79,7 @@ test('起始三界面 → 确认出身自动进入完整玩法模式（初始状
   assert.equal(st.day, 1);
   assert.equal(st.phase, 'day');
   assert.equal(st.ap, 3);
-  assert.equal(st.hp, ORIGINS.scav.hp);
+  assert.equal(st.hp, ORIGINS.scav.hp + 5, '生命上限 = 出身基础 HP + 体质 5');
   assert.equal(st.food, ORIGINS.scav.kit.food);
 });
 

@@ -7,7 +7,7 @@ import {
   MERCHANT_ID, MERCHANT_LOC, MERCHANT_GOODS, MERCHANT_GOODS_ORDER,
   MERCHANT_WEAPONS, MERCHANT_WEAPON_ORDER, MERCHANT_SELL_WEAPON_ORDER, MATERIAL_CAPS, BLUEPRINTS
 } from './combat-data.js';
-import { avail, ownedWeapons, bestOwnedWeapon, weaponById, hasBlueprint } from './expedition-engine.js';
+import { avail, ownedWeapons, bestOwnedWeapon, weaponById, weaponLine, hasBlueprint } from './expedition-engine.js';
 
 let E = null;
 export function initMerchantEngine(api) { E = api; }
@@ -235,9 +235,8 @@ export function merchantView(s = st()) {
 }
 
 function weaponLineOf(wid) {
-  const w = weaponById(wid);
-  const rng = `${w.dmg[0]}–${w.dmg[1]}${(w.segments || 1) > 1 ? '×' + w.segments : ''}`;
-  return w.kind === 'firearm' ? `火器 ${rng} · 耗弹 ${w.ammo}` : `近战 ${rng} · 不耗弹${w.satietyCost ? ' · 每击饱食 −1' : ''}`;
+  // V2.5：武器改为固定伤害，统一复用 combat-engine 的 weaponLine，避免区间残留
+  return weaponLine(weaponById(wid));
 }
 
 export { MERCHANT_ID, MERCHANT_LOC };
