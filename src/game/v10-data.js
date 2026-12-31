@@ -287,22 +287,22 @@ export const DEEP_ENEMIES = {
   },
   hubGunner9: {
     id: 'hubGunner9', name: '中枢枪卫', level: 9, family: 'raider', familyLabel: '掠夺者', danger: 9,
-    hp: 106,atk: 43, initiative: 5, attackType: 'gun', attackLabel: '远程枪击', trait: '守着中枢通道的老兵，枪法很稳',
+    hp: 126, atk: 45, initiative: 5, attackType: 'gun', attackLabel: '远程枪击', trait: '守着中枢通道的老兵，枪法很稳',
     text: '中枢过道口有人影半蹲在仪表台后，枪口对着你的方向。', drops: { ammo: 3, caps: 12 }, blueprintChance: 0.08
   },
   hubPriest9: {
     id: 'hubPriest9', name: '中枢司祭', level: 9, family: 'mutant', familyLabel: '变种人', danger: 9,
-    hp: 124,atk: 44, initiative: 4, attackType: 'slash', attackLabel: '劈砍', trait: '把滤站当圣所看守，皮糙肉厚',
+    hp: 130, atk: 46, initiative: 4, attackType: 'slash', attackLabel: '劈砍', trait: '把滤站当圣所看守，皮糙肉厚',
     text: '主控室前的阴影里立着一个披着线缆的人形，手里攥着一截磨亮的钢管。', drops: { med: 2, parts: 2, caps: 10 }, blueprintChance: 0.12
   },
   nightRat10: {
     id: 'nightRat10', name: '长夜鼠母', level: 10, family: 'rat', familyLabel: '鼠类', danger: 10,
-    hp: 108,atk: 45, initiative: 9, attackType: 'melee', attackLabel: '撕咬', trait: '长夜层最凶的鼠王',
+    hp: 118, atk: 46, initiative: 9, attackType: 'melee', attackLabel: '撕咬', trait: '长夜层最凶的鼠王',
     text: '一只小车大小的母鼠从桥墩阴影里踱出来，身后跟着一串红眼。', drops: { parts: 3, caps: 12 }, partsChance: 0.4
   },
   tideMother10: {
     id: 'tideMother10', name: '潮下母虫', level: 10, family: 'insect', familyLabel: '虫类', danger: 10,
-    hp: 120,atk: 43, initiative: 8, attackType: 'melee', attackLabel: '颚咬', trait: '潮下巢群的母体，甲壳极厚',
+    hp: 134, atk: 46, initiative: 8, attackType: 'melee', attackLabel: '颚咬', trait: '潮下巢群的母体，甲壳极厚',
     text: '泵室的水面裂开，一只覆满藤壶的巨虫慢慢抬起了上半身。', drops: { med: 2, parts: 2, caps: 12 }, partsChance: 0.4
   }
 };

@@ -96,7 +96,11 @@ test('数据：9 把固定伤害武器、5 张图纸、7 种可制作、31 个�
   }
   assert.deepEqual([enemies.giantRat6.hp, enemies.giantRat6.atk], [66, 35]);
   assert.deepEqual([enemies.corridorChimera8.hp, enemies.corridorChimera8.skills.map(x => x.damage)], [134, [36, 30]]);
-  assert.deepEqual([enemies.nightRat10.hp, enemies.nightRat10.atk], [108, 45]);
+  // Lv9/Lv10 二轮上调（2026-12-31）：把 D18 同级池压到 45–65%、D22 同级池压到 60–75%
+  assert.deepEqual([enemies.hubGunner9.hp, enemies.hubGunner9.atk], [126, 45]);
+  assert.deepEqual([enemies.hubPriest9.hp, enemies.hubPriest9.atk], [130, 46]);
+  assert.deepEqual([enemies.nightRat10.hp, enemies.nightRat10.atk], [118, 46]);
+  assert.deepEqual([enemies.tideMother10.hp, enemies.tideMother10.atk], [134, 46]);
   assert.equal(E.LEVEL_DODGE[10], 0.36);
   assert.deepEqual([enemies.rat1.hp, enemies.rat1.atk], [8, 4]);
   assert.deepEqual([enemies.roach1.hp, enemies.roach1.atk], [6, 3]);
