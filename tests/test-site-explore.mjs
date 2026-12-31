@@ -242,7 +242,9 @@ test('UI 联动：地图显示 109 进度、出发准备确认后进站点、首
   const r = game.adapt;
   game.handleTap(r.ox + (mapBtn.x + mapBtn.w / 2) * r.k, game.safeArea.top + (mapBtn.y + mapBtn.h / 2) * r.k);
   tapAct(game, 'mapGo');
-  assert.equal(game.uiState.modal, 'depart', '前往先打开出发准备弹窗');
+  assert.equal(game.uiState.mapConfirm, 'mall', '前往先弹二次确认');
+  tapAct(game, 'mapConfirmGo');
+  assert.equal(game.uiState.modal, 'depart', '二次确认后先打开出发准备弹窗');
   assert.equal(st.ui.stage.type, 'camp', '未确认出发前不扣行动点');
   assert.ok(game.uiState.buttons.some(b => b.act === 'departConfirm'));
   tapAct(game, 'departConfirm');

@@ -395,8 +395,10 @@ test('UI：B4 全清后地图显示「全部探明 · 黑市仍开放」仍可�
   const go = game.uiState.buttons.find(b => b.act === 'mapGo');
   assert.ok(go && !go.disabled, 'B4 全清后黑市开放仍可前往');
 
-  // 前往 → 出发准备 → 确认 → 进入 B4 站点列表 → 选黑市商人
+  // 前往 → 二次确认 → 出发准备 → 确认 → 进入 B4 站点列表 → 选黑市商人
   tapAct(game, 'mapGo');
+  assert.equal(game.uiState.mapConfirm, 'gang');
+  tapAct(game, 'mapConfirmGo');
   tapAct(game, 'departConfirm');
   assert.equal(st.ui.stage.type, 'site');
   tapAct(game, 'sitePoint', b => b.pointId === 'b4-blackmarket');

@@ -28,7 +28,7 @@ export function initPlayMode(game) {
     iaaState: { supplyClaimed: false, canSupply: false, mock: false, lastError: '', bannerHeight: 0 },
     /* V2.10：整备屏 / 地图页签 / 高威胁确认 / 隐藏图 */
     prep: null, prepScrollY: 0, prepScrollMax: 0, prepRect: null,
-    mapTab: 'main', higherAsk: ''
+    mapTab: 'main', mapConfirm: ''
   };
   game.uiState = uiState;
   game.play = false;
@@ -133,7 +133,7 @@ export function enterPrep(game, originKey = null) {
   ui.modalScrollY = 0;
   ui.combatScrollY = 0;
   ui.mapTab = 'main';
-  ui.higherAsk = '';
+  ui.mapConfirm = '';
   ui.mapSelected = '';
   game.play = true;
   game.engineState = engine.getState();
@@ -316,6 +316,8 @@ export function handlePlayDrag(game, dy) {
   }
   /* V2.2 / V2.3 PATCH END */
   if (ui.modal) {
+    /* 地图二次确认弹窗打开时锁定背景滚动，避免拖动穿透到下面的地点列表 */
+    if (ui.modal === 'map' && ui.mapConfirm) return false;
     const max = ui.modalScrollMax || 0;
     if (!max) return false;
     const before = ui.modalScrollY || 0;
@@ -403,7 +405,6 @@ function _layerGroupOf(loc) {
   if (/^G/.test(code)) return { id: 'longnight' };
   return { id: 'surface' };
 }
-function _isHighThreatLoc(loc) { return _layerGroupOf(loc).id !== 'surface'; }
 
 function dispatchAction(game, btn) {
   const ui = game.uiState;
@@ -492,7 +493,7 @@ function dispatchAction(game, btn) {
       ui.modalScrollY = 0;
       ui.combatScrollY = 0;
       ui.mapTab = 'main';
-      ui.higherAsk = '';
+      ui.mapConfirm = '';
       ui.mapSelected = '';
       ui.iaaState.supplyClaimed = false;
       game.engineState = st;
@@ -503,7 +504,7 @@ function dispatchAction(game, btn) {
   }
   /* V2.10 PATCH END */
   if (act === 'closeModal') {
-    if (ui.modal !== 'end' && ui.modal !== 'revive') ui.modal = null;
+    if (ui.modal !== 'end' && ui.modal !== 'revive') { ui.modal = null; ui.mapConfirm = ''; }
     game.render();
     return;
   }
@@ -554,7 +555,7 @@ function dispatchAction(game, btn) {
   }
   if (act === 'archive') { ui.modal = 'archive'; ui.modalScrollY = 0; game.render(); return; }
   if (act === 'map') {
-    ui.modal = 'map'; ui.mapTab = 'main'; ui.higherAsk = '';
+    ui.modal = 'map'; ui.mapTab = 'main'; ui.mapConfirm = '';
     ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id;
     ui.modalScrollY = 0;
     game.render();
@@ -562,19 +563,20 @@ function dispatchAction(game, btn) {
   }
   if (act === 'log') { ui.modal = 'log'; game.render(); return; }
   if (act === 'help') { ui.modal = 'help'; game.render(); return; }
-  if (act === 'mapTab') { ui.mapTab = btn.tab === 'hidden' ? 'hidden' : 'main'; ui.higherAsk = ''; ui.modalScrollY = 0; game.render(); return; }
-  if (act === 'mapSelect') { ui.mapSelected = btn.locId; ui.higherAsk = ''; game.render(); return; }
-  if (act === 'higherBack') { ui.higherAsk = ''; game.render(); return; }
-  if (act === 'higherGo') {
-    const locId = btn.locId || ui.mapSelected;
+  if (act === 'mapTab') { ui.mapTab = btn.tab === 'hidden' ? 'hidden' : 'main'; ui.mapConfirm = ''; ui.modalScrollY = 0; game.render(); return; }
+  if (act === 'mapSelect') { ui.mapSelected = btn.locId; ui.mapConfirm = ''; game.render(); return; }
+  /* V2.10 PATCH BEGIN · 地图选择二次确认弹窗 */
+  if (act === 'mapConfirmCancel') { ui.mapConfirm = ''; game.render(); return; }
+  if (act === 'mapConfirmGo') {
+    const locId = btn.locId || ui.mapConfirm;
     const loc = (engine.LOCATIONS || []).find(l => l.id === locId);
-    const grp = loc ? _layerGroupOf(loc) : null;
-    ui.higherAsk = '';
-    if (loc && grp) {
+    if (!loc) { ui.mapConfirm = ''; game.render(); return; }
+    const grp = _layerGroupOf(loc);
+    ui.mapConfirm = '';
+    if (grp && grp.id !== 'surface') {
       const st = engine.getState();
       if (!st.higherAck) st.higherAck = {};
-      st.higherAck[grp.id] = true;
-      engine.saveGame();
+      if (!st.higherAck[grp.id]) { st.higherAck[grp.id] = true; engine.saveGame(); }
     }
     ui.modal = 'depart';
     ui.depart = engine.recommendedSelection(engine.getState(), locId);
@@ -583,27 +585,15 @@ function dispatchAction(game, btn) {
     return;
   }
   if (act === 'mapGo') {
-    /* V2.2 PATCH BEGIN · 地图「前往」先打开出发准备，确认后才扣行动点 */
-    /* V2.10：深层高威胁地点先弹确认卡（每层每局一次） */
-    const _stMap = engine.getState();
-    const _locGo = (engine.LOCATIONS || []).find(l => l.id === btn.locId);
-    if (_locGo && _isHighThreatLoc(_locGo)) {
-      const _grp = _layerGroupOf(_locGo);
-      if (_grp && !(_stMap.higherAck && _stMap.higherAck[_grp.id])) {
-        ui.higherAsk = _locGo.id;
-        ui.mapSelected = _locGo.id;
-        ui.modalScrollY = 0;
-        game.render();
-        return;
-      }
-    }
-    ui.modal = 'depart';
-    ui.depart = engine.recommendedSelection(engine.getState(), btn.locId);
-    ui.modalScrollY = 0;
+    /* V2.2：地图「前往」先弹二次确认，确认后才打开出发准备；取消不扣行动点 */
+    const locId = btn.locId || ui.mapSelected;
+    if (!locId) return;
+    ui.mapSelected = locId;
+    ui.mapConfirm = locId;
     game.render();
     return;
-    /* V2.2 PATCH END */
   }
+  /* V2.10 PATCH END */
   /* V2.10 PATCH BEGIN · 隐藏地图动作 */
   if (act === 'hiddenEnter') {
     const r = V10.enterHidden(btn.mapId);
@@ -828,7 +818,7 @@ function dispatchAction(game, btn) {
   /* V2.3 PATCH END */
 
   switch (act) {
-    case 'explore': ui.modal = 'map'; ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id; break;
+    case 'explore': ui.modal = 'map'; ui.mapConfirm = ''; ui.mapSelected = engine.getState().flags.lastMapLoc || engine.LOCATIONS[0].id; break;
     case 'endDay': engine.endDay(); break;
     case 'search': engine.doSearch(); break;
     case 'water': engine.doGatherWater(); break;

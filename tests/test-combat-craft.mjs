@@ -581,6 +581,8 @@ test('UI：属性弹窗分配、地图前往 → 出发准备（护甲/武器/�
   const r = game.adapt;
   game.handleTap(r.ox + (pick.x + pick.w / 2) * r.k, game.safeArea.top + (pick.y + pick.h / 2) * r.k);
   tapAct(game, 'mapGo');
+  assert.equal(game.uiState.mapConfirm, 'mall');
+  tapAct(game, 'mapConfirmGo');
   assert.equal(game.uiState.modal, 'depart');
   assert.deepEqual(game.uiState.depart.items, { food: 1, water: 1, med: 1, bandage: 0 });
   assert.equal(game.uiState.depart.armorId, 'cloth', '推荐自动携带已拥有的布甲');
@@ -610,6 +612,7 @@ test('UI：属性弹窗分配、地图前往 → 出发准备（护甲/武器/�
 
   // 重新前往并确认出发
   tapAct(game, 'mapGo');
+  tapAct(game, 'mapConfirmGo');
   tapAct(game, 'departConfirm');
   assert.equal(game.uiState.modal, null);
   assert.equal(st.ui.stage.type, 'site');

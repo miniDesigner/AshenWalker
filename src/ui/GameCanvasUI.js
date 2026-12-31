@@ -963,7 +963,7 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     const help = [
       "白天 3 点行动点：打开地图外出探索，或在营地搜寻、收集净水、休整、保养武器、分配属性点。",
       "流放深度 D1–D4：D1 第 7 日、D2 第 14 日、D3 第 21 日、D4 第 30 日；第 7/14/21 夜自动续行不提前结算，撑过当前层最终日才结算并解锁下一深度（与新出身）。D2 起每晨 +1 属性点（共 29 点）。",
-      "四层 23 个地点 228 常规探索点（深层 18 剧情 + 101 资源）：地表旧城 14 地点 · 深井层 3 地点 · 回廊层 3 地点 · 长夜层 3 地点。从第 1 日起全部可进；深层为高威胁区，首次前往需确认一次（同层本局不再询问），不是门票；全清后仍可进入但无新点、无奖励。B4 帮派营地另含黑市商人。",
+      "四层 23 个地点 228 常规探索点（深层 18 剧情 + 101 资源）：地表旧城 14 地点 · 深井层 3 地点 · 回廊层 3 地点 · 长夜层 3 地点。从第 1 日起全部可进；地图选地点点「前往」先弹居中确认弹窗（显示消耗，取消不扣资源），确认后才进入出发准备。深层为高威胁区，首次前往的确认弹窗会额外显示高威胁警告（同层本局只警告一次），不是门票；全清后仍可进入但无新点、无奖励。B4 帮派营地另含黑市商人。",
       "出发准备：从地图点「前往」后选武器（1 把，可空手）与护甲（不占道具格，可选无甲），再选最多 3 件随身道具（口粮 / 净水 / 急救包 / 绷带）。出发时从仓库扣入行囊，野外只读行囊，回营自动归库；9mm 为全局弹药池。",
       "开局整备分两步：第 1 步选流放深度（1–4 层），顶部一行是当前出身摘要，需要改时点「更换」进入出身选择层（7 名：初始拾荒客 / 逃兵 / 赤脚医生；水站工 D1、铁锈帮逃徒 D2、测绘员 D3、长夜行者 D4 最终日成功后解锁）；第 2 步选整备协议（R2/R3/R4 解锁，整备位 R1 1 位、R5 2 位、R7 3 位；出身物资 → 协议先扣成本再叠加 → 启程补给 → 上限截断）后出发。",
       "随机遭遇：每完成一个点位按地点危险度掷遭遇（10% + 危险度×3%），Lv1–Lv10 共 31 个具名敌人（Lv1–Lv5 地表 21 个 + Lv6–Lv10 深层 10 个）；闪避随等级 8%–36%。",
@@ -1081,6 +1081,61 @@ function _drawModal(ctx, s, uiState, T, VH, buttons, capsuleBox) {
     const ty = top + (bodyH - thumbH) * (uiState.modalScrollY / uiState.modalScrollMax);
     fillRound(ctx, mx + mw - 10, ty, 2, thumbH, 1, 'rgba(255,191,102,0.45)');
   }
+  if (modal === 'map' && uiState.mapConfirm) {
+    _drawMapConfirm(ctx, s, uiState, T, mx, my, mw, mh, top, bodyH, buttons);
+  }
+}
+
+/* V2.10：探索地图选择地点的二次确认弹窗（居中，不随内容滚动） */
+function _drawMapConfirm(ctx, s, uiState, T, mx, my, mw, mh, top, bodyH, buttons) {
+  const loc = locationById(uiState.mapConfirm) || LOCATIONS[0];
+  const grp = layerOfLoc(loc);
+  const high = isHighThreat(loc);
+  const warn = high && !(s.higherAck && s.higherAck[grp.id]);
+  const pts = sitePointsOf(loc);
+  const seen = pts.filter(p => s.visited && s.visited[p.id]).length;
+  const w2 = getWeather(s.weather);
+  const satCost = 8 + (w2.extraSat || 0);
+  const hydCost = 8 + (w2.extraHyd || 0);
+  const ps = playerStats(s);
+  const enemyLv = grp.id === 'well' ? 'Lv6–Lv7' : grp.id === 'corridor' ? 'Lv8–Lv9' : 'Lv9–Lv10';
+  const titleStr = warn ? `高威胁区域 · ${grp.name}` : `确认前往「${loc.name}」？`;
+  const subStr = warn
+    ? `确认前往「${loc.name}」？危险 ${loc.danger}/10 · 已探明 ${seen}/${pts.length}`
+    : `${grp.name} · 危险 ${loc.danger}/10 · 已探明 ${seen}/${pts.length}${loc.danger >= 6 ? ' · 高危' : ''}`;
+  const infoStr = warn
+    ? `敌人 ${enemyLv} · ${highTag(grp)} · 当前生命 ${s.hp}/${s.maxHp} · 属性合计 ${ps ? ps.con + ps.str + ps.agi + ps.per : '?'}`
+    : '';
+  const noteStr = warn
+    ? '确认不扣行动点、不触发战斗；本局同层只需确认一次。'
+    : '确认后进入出发准备，可选武器、护甲与最多 3 件道具；确认前不扣行动点。';
+  const costStr = `本次消耗：1 行动点 · 饱食 -${satCost} · 水分 -${hydCost}${s.satiety <= 0 || s.hydration <= 0 ? ' · 饥渴透支 生命 -6/项' : ''}`;
+  const padW = mw - 40 - 24;
+  const hT = measureHeight(ctx, titleStr, padW, 14, { weight: 'bold', tight: true, lineHeight: 19 });
+  const hS = measureHeight(ctx, subStr, padW, 10.5, { tight: true, lineHeight: 15 });
+  const hI = infoStr ? measureHeight(ctx, infoStr, padW, 10, { tight: true, lineHeight: 14 }) : 0;
+  const hN = measureHeight(ctx, noteStr, padW, 9.5, { tight: true, lineHeight: 13 });
+  const hC = measureHeight(ctx, costStr, padW, 10.5, { tight: true, lineHeight: 14 });
+  const ph = 12 + hT + 4 + hS + 3 + (hI ? hI + 3 : 0) + hN + 3 + hC + 10 + 42 + 12;
+  const pw = mw - 40, px = mx + 20;
+  const py = top + Math.max(4, (bodyH - ph) / 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.78)';
+  ctx.fillRect(mx, my, mw, mh);
+  fillRound(ctx, px, py, pw, ph, 8, T.panel2);
+  strokeRound(ctx, px, py, pw, ph, 8, warn ? T.red : T.amber, 1.5);
+  let ly = py + 12;
+  ly += text(ctx, titleStr, px + 12, ly, padW, 14, warn ? T.red : T.amber, { weight: 'bold', tight: true, lineHeight: 19 }) + 4;
+  ly += text(ctx, subStr, px + 12, ly, padW, 10.5, T.text, { tight: true, lineHeight: 15, maxLines: 2 }) + 3;
+  if (infoStr) ly += text(ctx, infoStr, px + 12, ly, padW, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 }) + 3;
+  ly += text(ctx, noteStr, px + 12, ly, padW, 9.5, T.dim, { tight: true, lineHeight: 13, maxLines: 2 }) + 3;
+  text(ctx, costStr, px + 12, ly, padW, 10.5, T.amber, { mono: true, tight: true, lineHeight: 14, maxLines: 2 });
+  const by = py + ph - 54;
+  const half = (padW - 10) / 2;
+  const ov = [];
+  _miniBtn(ctx, ov, T, px + 12, by, half, 42, { title: warn ? '先回地表' : '取消', enabled: true, act: 'mapConfirmCancel', payload: {}, scroll: 0, layer: 'modal' });
+  _miniBtn(ctx, ov, T, px + 12 + half + 10, by, half, 42, { title: warn ? '仍然进入' : '进入准备', enabled: true, primary: true, act: 'mapConfirmGo', payload: { locId: loc.id }, scroll: 0, layer: 'modal' });
+  buttons.length = 0;
+  buttons.push(...ov);
 }
 
 function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
@@ -1175,19 +1230,7 @@ function _drawMapContent(ctx, s, uiState, T, x, y, w, h, buttons) {
   ly += text(ctx, '首处探索点已包含在本次出发中；继续探索每处 −1 行动点 · 出发前可携带至多 3 件道具', x, ly, w, 10, T.amber, { tight: true, maxLines: 2 }) + 8;
 
   const canGo = s.phase === 'day' && s.ap >= 1 && s.ui.stage.type === 'camp';
-  if (uiState.higherAsk === loc.id && high && !(s.higherAck && s.higherAck[grp.id])) {
-    fillRound(ctx, x, ly, w, 122, 6, 'rgba(255,124,102,0.10)');
-    strokeRound(ctx, x, ly, w, 122, 6, T.red, 1);
-    const ps = playerStats(s);
-    text(ctx, `高威胁区域 · ${grp.name}`, x + 10, ly + 8, w - 20, 12, T.red, { weight: 'bold', tight: true });
-    text(ctx, `敌人 ${grp.id === 'well' ? 'Lv6–Lv7' : grp.id === 'corridor' ? 'Lv8–Lv9' : 'Lv9–Lv10'} · ${highTag(grp)} · 当前生命 ${s.hp}/${s.maxHp} · 属性合计 ${ps ? ps.con + ps.str + ps.agi + ps.per : '?'}`, x + 10, ly + 26, w - 20, 10, T.muted, { tight: true, lineHeight: 14, maxLines: 2 });
-    text(ctx, '确认不扣行动点、不触发战斗；可先回地表。确认后本局同层不再反复询问。', x + 10, ly + 54, w - 20, 9.5, T.dim, { tight: true, lineHeight: 13, maxLines: 2 });
-    const half = (w - 26) / 2;
-    _miniBtn(ctx, buttons, T, x + 10, ly + 80, half, 34, { title: '先回地表', enabled: true, act: 'higherBack', payload: {}, scroll: sc });
-    _miniBtn(ctx, buttons, T, x + 16 + half, ly + 80, half, 34, { title: '仍然进入', enabled: true, primary: true, act: 'higherGo', payload: { locId: loc.id }, scroll: sc });
-    ly += 130;
-    return ly;
-  }
+  /* V2.10：二次确认改为居中弹窗（_drawMapConfirm），内容区不再内嵌确认块 */
   buttons.push({ act: 'mapGo', locId: loc.id, x, y: ly - sc, w, h: 40, disabled: !canGo, layer: 'modal' });
   fillRound(ctx, x, ly, w, 40, 6, canGo ? 'rgba(255,191,102,0.16)' : 'rgba(255,255,255,0.03)');
   strokeRound(ctx, x, ly, w, 40, 6, canGo ? T.amber : T.line, 1);

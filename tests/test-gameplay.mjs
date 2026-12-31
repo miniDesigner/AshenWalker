@@ -147,6 +147,15 @@ test('地图弹窗：选择地点 → 前往探索，扣 1 AP 并进入目的地
   game.handleTap(r.ox + (pick.x + pick.w / 2) * r.k, game.safeArea.top + (pick.y + pick.h / 2) * r.k);
   assert.equal(game.uiState.mapSelected, 'hospital');
   tapAct(game, 'mapGo');
+  assert.equal(game.uiState.mapConfirm, 'hospital', '前往先弹居中二次确认');
+  assert.equal(game.uiState.modal, 'map');
+  assert.ok(game.uiState.buttons.some(b => b.act === 'mapConfirmGo' && !b.disabled));
+  assert.ok(game.uiState.buttons.some(b => b.act === 'mapConfirmCancel'));
+  tapAct(game, 'mapConfirmCancel');
+  assert.equal(game.uiState.mapConfirm, '');
+  assert.equal(game.uiState.modal, 'map', '取消后留在地图');
+  tapAct(game, 'mapGo');
+  tapAct(game, 'mapConfirmGo');
   assert.equal(game.uiState.modal, 'depart');
   assert.equal(st.ap, ap0, '取消/未确认前不扣资源');
   assert.equal(st.pack, null);
@@ -163,6 +172,81 @@ test('地图弹窗：选择地点 → 前往探索，扣 1 AP 并进入目的地
   assert.equal(st.ui.stage.type, 'event');
   assert.equal(st.ui.stage.event.locId, 'hospital');
   assert.equal(st.ap, ap0 - 1, '首点不额外扣 AP');
+});
+
+test('地图二次确认弹窗：前往弹居中确认、高威胁同层只确认一次、弹窗期间锁定滚动', () => {
+  const game = makeGame();
+  game.enterPlay('scavenger');
+  const st = game.engineState;
+  const r = game.adapt;
+  const tapLoc = locId => {
+    let btn = game.uiState.buttons.find(b => b.act === 'mapSelect' && b.locId === locId);
+    assert.ok(btn, `地图应包含 ${locId}`);
+    const mr = game.uiState.modalRect;
+    if (btn.y < mr.y || btn.y + btn.h > mr.y + mr.h) {
+      const max = game.uiState.modalScrollMax || 0;
+      const cur = game.uiState.modalScrollY || 0;
+      const want = Math.max(0, Math.min(max, cur + (btn.y + btn.h / 2) - (mr.y + mr.h / 2)));
+      game.handleDrag(-(want - cur) * r.k);
+      btn = game.uiState.buttons.find(b => b.act === 'mapSelect' && b.locId === locId);
+    }
+    const hit = game.handleTap(r.ox + (btn.x + btn.w / 2) * r.k, game.safeArea.top + (btn.y + btn.h / 2) * r.k);
+    assert.ok(hit, `点击地点 ${locId} 未命中`);
+  };
+  const allText = () => game.ctx.calls.texts.map(c => String(c.t)).join('|');
+
+  tapAct(game, 'map');
+  tapLoc('pump'); // E1 水泵站 · 深井层（高威胁）
+  assert.equal(game.uiState.mapSelected, 'pump');
+
+  // 前往 → 弹居中二次确认，不再内嵌高威胁确认块
+  game.ctx.calls.texts.length = 0;
+  tapAct(game, 'mapGo');
+  assert.equal(game.uiState.mapConfirm, 'pump');
+  assert.equal(game.uiState.modal, 'map');
+  assert.ok(!game.uiState.buttons.some(b => b.act === 'higherGo' || b.act === 'higherBack'), '旧内嵌确认按钮已移除');
+  assert.deepEqual(game.uiState.buttons.map(b => b.act), ['mapConfirmCancel', 'mapConfirmGo']);
+  const t1 = allText();
+  assert.ok(t1.includes('高威胁区域 · 深井层'), '高威胁弹窗标题');
+  assert.ok(t1.includes('仍然进入') && t1.includes('先回地表'), '高威胁弹窗按钮文案');
+  assert.ok(t1.includes('本次消耗：1 行动点'), '弹窗给出本次消耗');
+  // 弹窗按钮必须落在弹窗视口内才能被命中
+  const mr = game.uiState.modalRect;
+  for (const b of game.uiState.buttons) {
+    assert.ok(b.y >= mr.y && b.y + b.h <= mr.y + mr.h, '弹窗按钮位于地图视口内');
+  }
+  // 弹窗打开时拖动不滚动背景列表
+  const sc0 = game.uiState.modalScrollY;
+  game.handleDrag(-140);
+  assert.equal(game.uiState.modalScrollY, sc0, '弹窗打开时锁定背景滚动');
+
+  // 取消：留在地图、不写本层确认、不扣资源
+  tapAct(game, 'mapConfirmCancel');
+  assert.equal(game.uiState.mapConfirm, '');
+  assert.ok(!(st.higherAck && st.higherAck.well), '取消不写入高威胁确认');
+  assert.equal(st.ap, 3);
+
+  // 再次前往并「仍然进入」：写入本层确认一次，然后进入出发准备
+  tapAct(game, 'mapGo');
+  tapAct(game, 'mapConfirmGo');
+  assert.equal(st.higherAck.well, true, '确认后本局同层记住');
+  assert.equal(game.uiState.modal, 'depart');
+  assert.equal(st.ap, 3, '确认前不扣资源');
+
+  // 本局同层已确认：返回地图再前往，弹窗仍需确认但不再显示高威胁警告
+  tapAct(game, 'departCancel');
+  assert.equal(game.uiState.modal, 'map');
+  assert.equal(game.uiState.mapConfirm, '', '返回地图不残留弹窗');
+  game.ctx.calls.texts.length = 0;
+  tapAct(game, 'mapGo');
+  assert.equal(game.uiState.mapConfirm, 'pump');
+  const t2 = allText();
+  assert.ok(!t2.includes('仍然进入') && !t2.includes('先回地表'), '同层已确认后不再显示高威胁确认按钮');
+  assert.ok(t2.includes('确认前往「地下泵房」？'));
+  assert.ok(t2.includes('进入准备'));
+  assert.deepEqual(game.uiState.buttons.map(b => b.act), ['mapConfirmCancel', 'mapConfirmGo']);
+  tapAct(game, 'mapConfirmCancel');
+  assert.equal(game.uiState.mapConfirm, '');
 });
 
 test('黑夜修墙 → 第七夜结局结算 → 重开', () => {
